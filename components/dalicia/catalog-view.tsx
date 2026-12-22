@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Bold,
+  Camera,
   Download,
   Italic,
   Layers,
@@ -16,20 +17,31 @@ import {
   X,
 } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
-import { downloadCsv, formatMoney } from '@/lib/dalicia-format';
+import { downloadCsv, fileToPersistentDataUrl, formatMoney } from '@/lib/dalicia-format';
 import type { CatalogComponent, CatalogProduct } from '@/lib/dalicia-types';
+import { ConfirmDialog } from './confirm-dialog';
 import { ImageWithFallback, ModalShell } from './ui-primitives';
 
 type CatalogTab = 'produits' | 'sections' | 'categories' | 'unites' | 'tva';
 
 export function CatalogView() {
-  const { state, saveCatalogProduct, deleteCatalogProducts, addCatalogTaxonomy, notify } = useDalicia();
+  const {
+    state,
+    saveCatalogProduct,
+    importCatalogProducts,
+    deleteCatalogProducts,
+    addCatalogTaxonomy,
+    removeCatalogTaxonomy,
+    notify,
+  } = useDalicia();
   const [tab, setTab] = useState<CatalogTab>('produits');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Toutes');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editing, setEditing] = useState<CatalogProduct | null>(null);
   const [newTaxValue, setNewTaxValue] = useState('');
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -70,6 +82,57 @@ export function CatalogView() {
     notify('Catalogue exporté en CSV');
   };
 
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        notify('Fichier CSV vide ou sans lignes de données', 'warning');
+        return;
+      }
+      const sep = lines[0].includes(';') ? ';' : ',';
+      const parsed: CatalogProduct[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
+        if (!cols[1] && !cols[0]) continue;
+        const parseEur = (v?: string) => {
+          if (!v) return null;
+          const n = Number(v.replace(',', '.').replace(/[^\d.-]/g, ''));
+          return Number.isFinite(n) ? Math.round(n * 100) : null;
+        };
+        parsed.push({
+          id: `cat-imp-${Date.now()}-${i}`,
+          reference: cols[0] || `IMP-${i}`,
+          title: cols[1] || cols[0] || 'Produit importé',
+          description: '',
+          category: cols[2] || state.catalogCategories[0] || 'Autre',
+          isComposed: false,
+          purchasePriceCents: parseEur(cols[3]),
+          salePriceCents: parseEur(cols[4]) ?? 0,
+          defaultQty: Number((cols[5] || '1').replace(',', '.')) || 1,
+          unit: cols[6] || 'u',
+          vatRate: Number((cols[7] || '10').replace(',', '.')) || 10,
+          components: [],
+        });
+      }
+      if (parsed.length === 0) {
+        notify('Aucun produit valide détecté dans le CSV', 'warning');
+      } else {
+        importCatalogProducts(parsed);
+      }
+    } catch {
+      notify('Impossible de lire le fichier CSV', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const startNewProduct = () => {
     setEditing({
       id: `cat-${Date.now()}`,
@@ -93,6 +156,13 @@ export function CatalogView() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Produits</h1>
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={handleImportCsv}
+          />
           <button
             type="button"
             onClick={handleExport}
@@ -102,10 +172,10 @@ export function CatalogView() {
           </button>
           <button
             type="button"
-            onClick={() => notify('Import CSV prêt — sélectionnez un fichier à la prochaine étape', 'info')}
+            onClick={() => importInputRef.current?.click()}
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-3.5 text-[13px] font-semibold text-ink hover:bg-mist whitespace-nowrap"
           >
-            <Upload className="h-4 w-4" /> Importer
+            <Upload className="h-4 w-4" /> Importer CSV
           </button>
           <button
             type="button"
@@ -161,7 +231,7 @@ export function CatalogView() {
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="h-10 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink outline-none"
               >
-                <option value="Toutes">Sélectionner une catégorie</option>
+                <option value="Toutes">Toutes les catégories</option>
                 {state.catalogCategories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
@@ -189,10 +259,7 @@ export function CatalogView() {
               {selectedIds.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    deleteCatalogProducts(selectedIds);
-                    setSelectedIds([]);
-                  }}
+                  onClick={() => setConfirmBulkDelete(true)}
                   className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold text-[#b43636] hover:bg-[#fcebeb]"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Supprimer
@@ -305,10 +372,23 @@ export function CatalogView() {
               ? state.catalogCategories
               : tab === 'unites'
               ? state.catalogUnits
-              : state.vatRates.map((r) => `${r} %`)
+              : state.vatRates
             ).map((entry) => (
-              <div key={entry} className="flex items-center justify-between py-3 text-sm font-medium text-ink">
-                <span>{entry}</span>
+              <div key={String(entry)} className="flex items-center justify-between py-3 text-sm font-medium text-ink">
+                <span>{tab === 'tva' ? `${entry} %` : entry}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    removeCatalogTaxonomy(
+                      tab === 'tva' ? 'vat' : tab === 'sections' ? 'section' : tab === 'categories' ? 'category' : 'unit',
+                      entry
+                    )
+                  }
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                  aria-label={`Supprimer ${entry}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             ))}
           </div>
@@ -328,6 +408,18 @@ export function CatalogView() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title={`Supprimer ${selectedIds.length} produit(s) ?`}
+        description="Ces articles seront définitivement retirés de votre bibliothèque d’ouvrages."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          deleteCatalogProducts(selectedIds);
+          setSelectedIds([]);
+        }}
+        onCancel={() => setConfirmBulkDelete(false)}
+      />
     </div>
   );
 }
@@ -347,10 +439,12 @@ function ProductEditorModal({
   onClose: () => void;
   onSave: (p: CatalogProduct) => void;
 }) {
+  const { notify } = useDalicia();
   const [draft, setDraft] = useState<CatalogProduct>({ ...product, components: [...product.components] });
   const [newCompName, setNewCompName] = useState('');
   const [newCompQty, setNewCompQty] = useState('1');
   const [newCompPrice, setNewCompPrice] = useState('');
+  const imgInputRef = useRef<HTMLInputElement | null>(null);
 
   const composedCost = useMemo(
     () =>
@@ -360,6 +454,20 @@ function ProductEditorModal({
       ),
     [draft.components]
   );
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToPersistentDataUrl(file, 720);
+      setDraft((prev) => ({ ...prev, image: dataUrl }));
+      notify('Photo du produit ajoutée');
+    } catch {
+      notify('Impossible de charger cette image', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const addComponent = () => {
     if (!newCompName.trim()) return;
@@ -389,12 +497,26 @@ function ProductEditorModal({
         </label>
 
         <div className="grid gap-4 sm:grid-cols-[130px_1fr]">
-          <div className="overflow-hidden rounded-lg border border-line bg-mist">
+          <div className="group relative overflow-hidden rounded-lg border border-line bg-mist">
+            <input
+              ref={imgInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImageUpload}
+            />
             <ImageWithFallback
               src={draft.image}
               alt={draft.title || 'Ouvrage'}
               className="h-[130px] w-full object-cover"
             />
+            <button
+              type="button"
+              onClick={() => imgInputRef.current?.click()}
+              className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-slate-950/65 py-1.5 text-[11px] font-semibold text-white transition hover:bg-slate-950/80"
+            >
+              <Camera className="h-3.5 w-3.5" /> Photo
+            </button>
           </div>
           <div className="space-y-3">
             <label className="block">
@@ -416,7 +538,7 @@ function ProductEditorModal({
           </div>
         </div>
 
-        {/* Description with visual rich toolbar */}
+        {/* Description */}
         <div>
           <span className="mb-1 block text-xs font-medium text-ink-muted">Description</span>
           <div className="overflow-hidden rounded-lg border border-line">
@@ -484,7 +606,6 @@ function ProductEditorModal({
           </label>
         </div>
 
-        {/* Composed components list matching Screenshot 4 */}
         {draft.isComposed ? (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
@@ -556,8 +677,8 @@ function ProductEditorModal({
               <span className="mb-1 block text-xs font-medium text-ink-muted">Prix d’achat HT (€)</span>
               <input
                 type="number"
-                step="0.1"
-                value={draft.purchasePriceCents !== null ? (draft.purchasePriceCents / 100).toFixed(2) : ''}
+                step="0.01"
+                value={draft.purchasePriceCents !== null ? draft.purchasePriceCents / 100 : ''}
                 onChange={(e) =>
                   setDraft((prev) => ({
                     ...prev,
@@ -571,8 +692,8 @@ function ProductEditorModal({
               <span className="mb-1 block text-xs font-medium text-ink-muted">Prix de vente HT (€)</span>
               <input
                 type="number"
-                step="0.1"
-                value={draft.salePriceCents !== null ? (draft.salePriceCents / 100).toFixed(2) : ''}
+                step="0.01"
+                value={draft.salePriceCents !== null ? draft.salePriceCents / 100 : ''}
                 onChange={(e) =>
                   setDraft((prev) => ({
                     ...prev,

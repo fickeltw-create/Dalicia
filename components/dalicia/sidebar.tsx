@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   BarChart3,
   BookOpen,
   Building2,
@@ -25,7 +26,6 @@ import {
   UsersRound,
   WalletCards,
   X,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import type { NavPage } from '@/lib/dalicia-types';
@@ -37,22 +37,26 @@ export function Sidebar({
   activePage,
   onNavigate,
   onOpenSearch,
+  onOpenAccountSwitcher,
   open,
   onClose,
 }: {
   activePage: NavPage;
   onNavigate: (page: NavPage) => void;
   onOpenSearch: () => void;
+  onOpenAccountSwitcher: () => void;
   open: boolean;
   onClose: () => void;
 }) {
-  const { state } = useDalicia();
+  const { state, currentUser, isBoss } = useDalicia();
   const [billingOpen, setBillingOpen] = useState(true);
   const [planningOpen, setPlanningOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(true);
 
   const unreadCount = state.messages.length;
-  const activeTimer = state.timeEntries.find((t) => t.status === 'En cours');
+  const activeTimer = state.timeEntries.find(
+    (t) => t.workerId === currentUser.id && t.status === 'En cours'
+  );
 
   const billingSub: SubItem[] = [
     { label: 'Devis', page: 'quotes' },
@@ -83,19 +87,28 @@ export function Sidebar({
           onNavigate(page);
           onClose();
         }}
-        className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-          active
-            ? 'bg-white/[0.12] text-white'
-            : 'text-[#b7c3d3] hover:bg-white/[0.06] hover:text-white'
-        }`}
+        className="group flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-all duration-150"
+        style={{
+          backgroundColor: active ? 'var(--sidebar-active-bg)' : 'transparent',
+          color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-text)',
+        }}
+        onMouseEnter={(e) => {
+          if (!active) e.currentTarget.style.backgroundColor = 'var(--sidebar-hover-bg)';
+        }}
+        onMouseLeave={(e) => {
+          if (!active) e.currentTarget.style.backgroundColor = 'transparent';
+        }}
       >
         <Icon
-          className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-[#f5c533]' : 'text-[#8193a9] group-hover:text-white'}`}
-          strokeWidth={1.75}
+          className="h-[16px] w-[16px] shrink-0 transition-colors"
+          style={{
+            color: active ? 'var(--sidebar-icon-active)' : 'var(--sidebar-icon)',
+          }}
+          strokeWidth={active ? 2 : 1.75}
         />
         <span className="flex-1 truncate whitespace-nowrap">{label}</span>
         {badge && (
-          <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#e0483d] px-1.5 text-[10px] font-bold text-white tabular">
+          <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ff3b30] px-1.5 text-[10px] font-bold text-white tabular shadow-sm">
             {badge}
           </span>
         )}
@@ -113,11 +126,17 @@ export function Sidebar({
           onNavigate(item.page);
           onClose();
         }}
-        className={`flex w-full items-center rounded-md px-3 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
-          active
-            ? 'bg-white/[0.12] text-white'
-            : 'text-[#9aa9bc] hover:bg-white/[0.05] hover:text-white'
-        }`}
+        className="flex w-full items-center rounded-[8px] px-3 py-1.5 text-left text-[12.5px] font-medium transition-all duration-150"
+        style={{
+          backgroundColor: active ? 'var(--sidebar-active-bg)' : 'transparent',
+          color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-text-muted)',
+        }}
+        onMouseEnter={(e) => {
+          if (!active) e.currentTarget.style.backgroundColor = 'var(--sidebar-hover-bg)';
+        }}
+        onMouseLeave={(e) => {
+          if (!active) e.currentTarget.style.backgroundColor = 'transparent';
+        }}
       >
         <span className="truncate whitespace-nowrap">{item.label}</span>
       </button>
@@ -134,187 +153,291 @@ export function Sidebar({
           type="button"
           aria-label="Fermer le menu"
           onClick={onClose}
-          className="fixed inset-0 z-30 bg-[#111e31]/55 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm lg:hidden"
         />
       )}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 flex w-[256px] shrink-0 flex-col bg-ink text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 flex w-[258px] shrink-0 flex-col border-r backdrop-blur-2xl transition-[transform,background-color,border-color] duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
+        style={{
+          backgroundColor: 'var(--sidebar-bg)',
+          borderColor: 'var(--sidebar-border)',
+          WebkitBackdropFilter: 'blur(26px) saturate(180%)',
+          backdropFilter: 'blur(26px) saturate(180%)',
+        }}
       >
-        {/* Brand */}
-        <div className="flex h-[68px] items-center justify-between px-4">
+        {/* Clean Apple-style wordmark — just the name with capital first letter */}
+        <div className="flex h-[68px] items-center justify-between px-5">
           <button
             type="button"
             onClick={() => {
-              onNavigate('dashboard');
+              onNavigate(isBoss ? 'dashboard' : 'pointage');
               onClose();
             }}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
+            className="whitespace-nowrap text-left transition-opacity hover:opacity-80"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sun text-ink">
-              <Zap className="h-[18px] w-[18px] fill-current" strokeWidth={2} />
-            </span>
-            <span className="text-[19px] font-extrabold tracking-[-0.04em] text-white">
-              dalicia<span className="text-[#f5c533]">.</span>
+            <span
+              className="text-[22px] font-bold tracking-[-0.04em]"
+              style={{ color: 'var(--sidebar-brand-color)' }}
+            >
+              Dalicia
             </span>
           </button>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="rounded-md p-1.5 text-[#8fa1b6] hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-lg p-1.5 transition lg:hidden"
+            style={{ color: 'var(--sidebar-text-muted)' }}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Global Search Trigger */}
-        <div className="mb-3 px-3">
+        <div className="mb-3 px-3.5">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex h-9 w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.06] px-3 text-[12.5px] text-[#9aa9bc] transition hover:border-white/20 hover:text-white"
+            className="flex h-9 w-full items-center gap-2 rounded-[10px] border px-3 text-[12.5px] transition-all"
+            style={{
+              backgroundColor: 'var(--sidebar-search-bg)',
+              borderColor: 'var(--sidebar-border)',
+              color: 'var(--sidebar-text-muted)',
+            }}
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
             <span className="flex-1 text-left">Rechercher</span>
-            <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#8fa1b6]">
+            <kbd
+              className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+              style={{
+                borderColor: 'var(--sidebar-border)',
+                color: 'var(--sidebar-text-muted)',
+              }}
+            >
               ⌘K
             </kbd>
           </button>
         </div>
 
-        {/* Main Navigation */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-          {renderPrimary('Modèles devis', Sparkles, 'assistant')}
-          {renderPrimary('Dashboard', LayoutDashboard, 'dashboard')}
-          {renderPrimary('Opportunités', Activity, 'opportunities')}
-          {renderPrimary('Messages', Inbox, 'messages', String(Math.min(unreadCount, 9)))}
-          {renderPrimary('Contacts', UsersRound, 'contacts')}
+        {/* Navigation scoped by Boss vs Worker role */}
+        {isBoss ? (
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+            {renderPrimary('Modèles devis', Sparkles, 'assistant')}
+            {renderPrimary('Dashboard', LayoutDashboard, 'dashboard')}
+            {renderPrimary('Opportunités', Activity, 'opportunities')}
+            {renderPrimary('Messages', Inbox, 'messages', String(Math.min(unreadCount, 9)))}
+            {renderPrimary('Contacts', UsersRound, 'contacts')}
 
-          <div className="my-2.5 h-px bg-white/[0.08]" />
+            <div className="my-2.5 h-px" style={{ backgroundColor: 'var(--sidebar-divider)' }} />
 
-          {/* Facturation Group */}
-          <button
-            type="button"
-            onClick={() => setBillingOpen((v) => !v)}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-              isBillingActive ? 'text-white' : 'text-[#b7c3d3] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            <FileText
-              className={`h-[17px] w-[17px] shrink-0 ${isBillingActive ? 'text-[#f5c533]' : 'text-[#8193a9]'}`}
-              strokeWidth={1.75}
-            />
-            <span className="flex-1 whitespace-nowrap">Facturation</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-[#8193a9] transition-transform duration-150 ${
-                billingOpen ? '' : '-rotate-90'
-              }`}
-            />
-          </button>
-          {billingOpen && (
-            <div className="ml-[21px] space-y-0.5 border-l border-white/[0.12] pl-3">
-              {billingSub.map(renderSub)}
-            </div>
+            <button
+              type="button"
+              onClick={() => setBillingOpen((v) => !v)}
+              className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors"
+              style={{
+                color: isBillingActive ? 'var(--sidebar-text-strong)' : 'var(--sidebar-text)',
+              }}
+            >
+              <FileText
+                className="h-[16px] w-[16px] shrink-0"
+                style={{
+                  color: isBillingActive ? 'var(--sidebar-icon-active)' : 'var(--sidebar-icon)',
+                }}
+                strokeWidth={1.75}
+              />
+              <span className="flex-1 whitespace-nowrap">Facturation</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  billingOpen ? '' : '-rotate-90'
+                }`}
+                style={{ color: 'var(--sidebar-icon)' }}
+              />
+            </button>
+            {billingOpen && (
+              <div
+                className="ml-[20px] space-y-0.5 border-l pl-3"
+                style={{ borderColor: 'var(--sidebar-divider)' }}
+              >
+                {billingSub.map(renderSub)}
+              </div>
+            )}
+
+            {renderPrimary('Dépenses', WalletCards, 'expenses')}
+
+            <button
+              type="button"
+              onClick={() => {
+                setPlanningOpen((v) => !v);
+                onNavigate('planning');
+                onClose();
+              }}
+              className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors"
+              style={{
+                backgroundColor:
+                  activePage === 'planning' || activePage === 'pointage'
+                    ? 'var(--sidebar-active-bg)'
+                    : 'transparent',
+                color:
+                  activePage === 'planning' || activePage === 'pointage'
+                    ? 'var(--sidebar-active-text)'
+                    : 'var(--sidebar-text)',
+              }}
+            >
+              <CalendarDays
+                className="h-[16px] w-[16px] shrink-0"
+                style={{ color: 'var(--sidebar-icon)' }}
+                strokeWidth={1.75}
+              />
+              <span className="flex-1 whitespace-nowrap">Planification</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  planningOpen ? '' : '-rotate-90'
+                }`}
+                style={{ color: 'var(--sidebar-icon)' }}
+              />
+            </button>
+            {planningOpen && (
+              <div
+                className="ml-[20px] space-y-0.5 border-l pl-3"
+                style={{ borderColor: 'var(--sidebar-divider)' }}
+              >
+                {renderSub({ label: 'Planning équipe', page: 'planning' })}
+                {renderSub({
+                  label: activeTimer ? 'Pointage (actif)' : 'Pointage mobile',
+                  page: 'pointage',
+                })}
+              </div>
+            )}
+
+            {renderPrimary('Tâches', ListChecks, 'tasks')}
+
+            <button
+              type="button"
+              onClick={() => setProjectsOpen((v) => !v)}
+              className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors"
+              style={{
+                color: isProjectsActive ? 'var(--sidebar-text-strong)' : 'var(--sidebar-text)',
+              }}
+            >
+              <Building2
+                className="h-[16px] w-[16px] shrink-0"
+                style={{
+                  color: isProjectsActive ? 'var(--sidebar-icon-active)' : 'var(--sidebar-icon)',
+                }}
+                strokeWidth={1.75}
+              />
+              <span className="flex-1 whitespace-nowrap">Chantiers</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  projectsOpen ? '' : '-rotate-90'
+                }`}
+                style={{ color: 'var(--sidebar-icon)' }}
+              />
+            </button>
+            {projectsOpen && (
+              <div
+                className="ml-[20px] space-y-0.5 border-l pl-3"
+                style={{ borderColor: 'var(--sidebar-divider)' }}
+              >
+                {projectsSub.map(renderSub)}
+              </div>
+            )}
+
+            {renderPrimary('Pointage', Clock3, 'pointage', activeTimer ? 'ON' : undefined)}
+            {renderPrimary('Visibilité', Globe, 'visibility')}
+          </nav>
+        ) : (
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+            <p
+              className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider"
+              style={{ color: 'var(--sidebar-text-muted)' }}
+            >
+              Espace ouvrier
+            </p>
+            {renderPrimary('Pointage', Clock3, 'pointage', activeTimer ? 'ON' : undefined)}
+            {renderPrimary('Mes chantiers', Building2, 'projects')}
+            {renderPrimary('Planning', CalendarDays, 'planning')}
+            {renderPrimary('Mes tâches', ListChecks, 'tasks')}
+            {renderPrimary('Messages', Inbox, 'messages', String(Math.min(unreadCount, 9)))}
+          </nav>
+        )}
+
+        {/* Bottom settings and account switcher */}
+        <div
+          className="space-y-1 border-t px-3 py-3"
+          style={{ borderColor: 'var(--sidebar-divider)' }}
+        >
+          {isBoss && (
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate('settings');
+                onClose();
+              }}
+              className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors"
+              style={{
+                backgroundColor:
+                  activePage === 'settings' ? 'var(--sidebar-active-bg)' : 'transparent',
+                color:
+                  activePage === 'settings' ? 'var(--sidebar-active-text)' : 'var(--sidebar-text)',
+              }}
+            >
+              <Settings
+                className="h-[16px] w-[16px]"
+                style={{
+                  color:
+                    activePage === 'settings'
+                      ? 'var(--sidebar-icon-active)'
+                      : 'var(--sidebar-icon)',
+                }}
+                strokeWidth={1.75}
+              />
+              <span className="flex-1 whitespace-nowrap">Paramètres & Équipe</span>
+            </button>
           )}
-
-          {renderPrimary('Dépenses', WalletCards, 'expenses')}
-
-          {/* Planification Group */}
           <button
             type="button"
             onClick={() => {
-              setPlanningOpen((v) => !v);
-              onNavigate('planning');
+              onOpenAccountSwitcher();
               onClose();
             }}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-              activePage === 'planning' || activePage === 'pointage'
-                ? 'bg-white/[0.12] text-white'
-                : 'text-[#b7c3d3] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            <CalendarDays className="h-[17px] w-[17px] shrink-0 text-[#8193a9]" strokeWidth={1.75} />
-            <span className="flex-1 whitespace-nowrap">Planification</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-[#8193a9] transition-transform duration-150 ${
-                planningOpen ? '' : '-rotate-90'
-              }`}
-            />
-          </button>
-          {planningOpen && (
-            <div className="ml-[21px] space-y-0.5 border-l border-white/[0.12] pl-3">
-              {renderSub({ label: 'Planning équipe', page: 'planning' })}
-              {renderSub({ label: activeTimer ? 'Pointage (actif)' : 'Pointage mobile', page: 'pointage' })}
-            </div>
-          )}
-
-          {renderPrimary('Tâches', ListChecks, 'tasks')}
-
-          {/* Chantiers Group */}
-          <button
-            type="button"
-            onClick={() => setProjectsOpen((v) => !v)}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-              isProjectsActive ? 'text-white' : 'text-[#b7c3d3] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            <Building2
-              className={`h-[17px] w-[17px] shrink-0 ${isProjectsActive ? 'text-[#f5c533]' : 'text-[#8193a9]'}`}
-              strokeWidth={1.75}
-            />
-            <span className="flex-1 whitespace-nowrap">Chantiers</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-[#8193a9] transition-transform duration-150 ${
-                projectsOpen ? '' : '-rotate-90'
-              }`}
-            />
-          </button>
-          {projectsOpen && (
-            <div className="ml-[21px] space-y-0.5 border-l border-white/[0.12] pl-3">
-              {projectsSub.map(renderSub)}
-            </div>
-          )}
-
-          {renderPrimary('Pointage', Clock3, 'pointage', activeTimer ? 'ON' : undefined)}
-          {renderPrimary('Visibilité', Globe, 'visibility')}
-        </nav>
-
-        {/* Bottom account section */}
-        <div className="border-t border-white/[0.08] px-3 py-3 space-y-1">
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('settings');
-              onClose();
+            className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left transition-colors"
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = 'var(--sidebar-hover-bg)';
             }}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-              activePage === 'settings'
-                ? 'bg-white/[0.12] text-white'
-                : 'text-[#b7c3d3] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            <Settings className="h-[17px] w-[17px] text-[#8193a9]" strokeWidth={1.75} />
-            <span className="flex-1 whitespace-nowrap">Paramètres</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('settings');
-              onClose();
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent';
             }}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sun text-[11px] font-bold text-ink">
-              JD
+            <span
+              style={{
+                backgroundColor: isBoss ? 'var(--accent-bg)' : currentUser.color,
+                color: isBoss ? 'var(--accent-text)' : '#ffffff',
+              }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold shadow-sm"
+            >
+              {currentUser.initials}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] font-semibold text-white">
-                {state.company.managerName}
+              <span
+                className="block truncate text-[12.5px] font-semibold"
+                style={{ color: 'var(--sidebar-text-strong)' }}
+              >
+                {currentUser.name}
               </span>
-              <span className="block truncate text-[11px] text-[#8fa1b6]">Mon compte</span>
+              <span
+                className="block truncate text-[11px]"
+                style={{ color: 'var(--sidebar-text-muted)' }}
+              >
+                {isBoss ? 'Gérant · Changer' : 'Ouvrier · Changer'}
+              </span>
             </span>
+            <ArrowLeftRight
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: 'var(--sidebar-text-muted)' }}
+            />
           </button>
         </div>
       </aside>
@@ -322,5 +445,4 @@ export function Sidebar({
   );
 }
 
-// Keep unused icons cleanly avoided
 export { BarChart3, BookOpen, FileCheck2, FileSpreadsheet, Paperclip, Receipt, Truck };

@@ -16,7 +16,7 @@ const DEFAULT_LOTS: ProgressLot[] = [
 ];
 
 export function TabAvancements({ project }: { project: Project }) {
-  const { state, addProgressBilling, invoiceProgressBilling } = useDalicia();
+  const { state, currentUser, addProgressBilling, invoiceProgressBilling } = useDalicia();
   const [creating, setCreating] = useState(false);
 
   const list = useMemo(
@@ -58,8 +58,8 @@ export function TabAvancements({ project }: { project: Project }) {
     addProgressBilling({
       projectId: project.id,
       date: todayIso(),
-      createdBy: state.company.managerName,
-      createdByInitials: 'JD',
+      createdBy: currentUser.name,
+      createdByInitials: currentUser.initials,
       quoteNumber: linkedQuote?.number ?? '2026047',
       totalHtCents: newTotalHt,
       status: 'Validé',

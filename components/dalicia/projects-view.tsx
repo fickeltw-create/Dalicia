@@ -1,36 +1,86 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Filter, LayoutGrid, List, Plus, Search } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Camera, Filter, LayoutGrid, List, Plus, Search } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
-import { formatDateMediumFr, todayIso } from '@/lib/dalicia-format';
+import { fileToPersistentDataUrl, formatDateMediumFr, todayIso } from '@/lib/dalicia-format';
+import type { ProjectStatus } from '@/lib/dalicia-types';
 import { ImageWithFallback, ModalShell } from './ui-primitives';
 
+const COVER_PRESETS = [
+  '/images/project-lyon.jpg',
+  '/images/project-facade.jpg',
+  '/images/project-villa.jpg',
+  '/images/site-bathroom.jpg',
+  '/images/site-drywall.jpg',
+];
+
 export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string) => void }) {
-  const { state, addProject } = useDalicia();
+  const { state, isBoss, currentUser, addProject, notify } = useDalicia();
   const [statusFilter, setStatusFilter] = useState<'En cours' | 'Terminés' | 'Tous'>('En cours');
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
 
   const [newName, setNewName] = useState('');
-  const [newClientId, setNewClientId] = useState(state.contacts[0]?.id ?? '');
+  const [newClientId, setNewClientId] = useState(
+    state.contacts.find((c) => c.type !== 'Fournisseur')?.id ?? state.contacts[0]?.id ?? ''
+  );
   const [newAddress, setNewAddress] = useState('');
   const [newCity, setNewCity] = useState('69006 Lyon');
+  const [newStartDate, setNewStartDate] = useState(todayIso());
+  const [newEndDate, setNewEndDate] = useState('2026-11-30');
+  const [newStatus, setNewStatus] = useState<ProjectStatus>('En cours');
   const [newBudget, setNewBudget] = useState('15000');
+  const [newManagerId, setNewManagerId] = useState(state.team[1]?.id ?? state.team[0]?.id ?? '');
+  const [newMemberIds, setNewMemberIds] = useState<string[]>(
+    state.team.filter((m) => m.accountRole === 'worker').slice(0, 2).map((m) => m.id)
+  );
+  const [newImage, setNewImage] = useState('/images/project-lyon.jpg');
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return state.projects.filter((p) => {
+      if (!isBoss && !p.memberIds.includes(currentUser.id) && p.managerId !== currentUser.id) {
+        return false;
+      }
       if (statusFilter === 'En cours' && (p.status === 'Terminé' || p.status === 'Archivé')) return false;
       if (statusFilter === 'Terminés' && p.status !== 'Terminé') return false;
       if (!q) return true;
       return `${p.name} ${p.address} ${p.city} ${p.clientName}`.toLowerCase().includes(q);
     });
-  }, [state.projects, statusFilter, search]);
+  }, [state.projects, statusFilter, search, isBoss, currentUser.id]);
+
+  const toggleMember = (id: string) => {
+    setNewMemberIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToPersistentDataUrl(file, 960);
+      setNewImage(dataUrl);
+      notify('Photo de couverture ajoutée');
+    } catch {
+      notify('Impossible de lire la photo', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleCreate = () => {
-    if (!newName.trim()) return;
+    if (!newName.trim()) {
+      notify('Indiquez un nom de chantier', 'warning');
+      return;
+    }
+    if (newEndDate < newStartDate) {
+      notify('La date de fin doit suivre la date de début', 'warning');
+      return;
+    }
     const client = state.contacts.find((c) => c.id === newClientId);
     const created = addProject({
       name: newName.trim(),
@@ -38,13 +88,15 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
       clientName: client?.name ?? 'Client',
       address: newAddress.trim() || 'Adresse à préciser',
       city: newCity.trim() || 'Lyon',
-      startDate: todayIso(),
-      endDate: '2026-11-30',
+      startDate: newStartDate,
+      endDate: newEndDate,
       progress: 0,
-      status: 'En cours',
-      image: '/images/project-lyon.jpg',
-      managerId: 'tm-kb',
-      memberIds: ['tm-kb', 'tm-tl'],
+      status: newStatus,
+      image: newImage,
+      managerId: newManagerId || state.team[0]?.id || 'tm-jd',
+      memberIds: newMemberIds.includes(newManagerId)
+        ? newMemberIds
+        : [newManagerId, ...newMemberIds].filter(Boolean),
       accentColor: '#2779bd',
       budgetHtCents: Math.round((Number(newBudget) || 0) * 100),
       laborCostCents: 0,
@@ -53,6 +105,7 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
     });
     setNewName('');
     setNewAddress('');
+    setNewImage('/images/project-lyon.jpg');
     setModalOpen(false);
     onSelectProject(created.id);
   };
@@ -60,26 +113,37 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Chantiers</h1>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex h-10 items-center gap-2 self-start rounded-lg bg-sun px-4 text-[13.5px] font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
-        >
-          <Plus className="h-4 w-4" /> Ajouter
-        </button>
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">
+            {isBoss ? 'Chantiers' : 'Mes chantiers'}
+          </h1>
+          {!isBoss && (
+            <p className="text-xs text-ink-muted">
+              Chantiers assignés à {currentUser.name}
+            </p>
+          )}
+        </div>
+        {isBoss && (
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex h-10 items-center gap-2 self-start rounded-lg bg-sun px-4 text-[13.5px] font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" /> Ajouter
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg bg-mist p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-full bg-mist p-1">
             {(['En cours', 'Terminés', 'Tous'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setStatusFilter(tab)}
-                className={`rounded-md px-3.5 py-1.5 text-[12.5px] font-semibold transition whitespace-nowrap ${
-                  statusFilter === tab ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition whitespace-nowrap sm:px-3.5 sm:text-[12.5px] ${
+                  statusFilter === tab ? 'bg-[var(--bg-surface-solid)] text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 {tab}
@@ -87,24 +151,26 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 rounded-lg bg-mist p-1">
+          <div className="inline-flex items-center gap-1 rounded-full bg-mist p-1">
             <button
               type="button"
               onClick={() => setView('grid')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                view === 'grid' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              aria-label="Vue grille"
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition sm:px-3 sm:text-[12.5px] ${
+                view === 'grid' ? 'bg-[var(--bg-surface-solid)] text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              <LayoutGrid className="h-3.5 w-3.5" /> Grille
+              <LayoutGrid className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Grille</span>
             </button>
             <button
               type="button"
               onClick={() => setView('list')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                view === 'list' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+              aria-label="Vue liste"
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition sm:px-3 sm:text-[12.5px] ${
+                view === 'list' ? 'bg-[var(--bg-surface-solid)] text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              <List className="h-3.5 w-3.5" /> Liste
+              <List className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Liste</span>
             </button>
           </div>
         </div>
@@ -129,7 +195,11 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
         </div>
       </div>
 
-      {view === 'grid' ? (
+      {filtered.length === 0 ? (
+        <div className="surface-card rounded-xl p-12 text-center text-sm text-ink-muted">
+          Aucun chantier à afficher pour ce filtre.
+        </div>
+      ) : view === 'grid' ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((project) => {
             const members = project.memberIds
@@ -231,8 +301,48 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
       )}
 
       {modalOpen && (
-        <ModalShell title="Ajouter un chantier" onClose={() => setModalOpen(false)} maxWidth="max-w-lg">
+        <ModalShell title="Ajouter un chantier" onClose={() => setModalOpen(false)} maxWidth="max-w-xl">
           <div className="space-y-4">
+            {/* Cover photo upload + presets */}
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-ink">Photo de couverture</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-lg border border-line bg-mist">
+                  <ImageWithFallback src={newImage} alt="Aperçu chantier" className="h-full w-full object-cover" />
+                </div>
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleCoverUpload}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-mist"
+                  >
+                    <Camera className="h-3.5 w-3.5" /> Importer une photo
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {COVER_PRESETS.map((src) => (
+                      <button
+                        key={src}
+                        type="button"
+                        onClick={() => setNewImage(src)}
+                        className={`h-9 w-9 overflow-hidden rounded-md border-2 ${
+                          newImage === src ? 'border-[#111e31]' : 'border-transparent'
+                        }`}
+                      >
+                        <ImageWithFallback src={src} alt="Modèle" className="h-full w-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-ink">Nom du chantier</span>
               <input
@@ -242,22 +352,59 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
                 className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none focus:border-[#2779bd]"
               />
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-ink">Client</span>
-              <select
-                value={newClientId}
-                onChange={(e) => setNewClientId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
-              >
-                {state.contacts
-                  .filter((c) => c.type !== 'Fournisseur')
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Client</span>
+                <select
+                  value={newClientId}
+                  onChange={(e) => setNewClientId(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+                >
+                  {state.contacts
+                    .filter((c) => c.type !== 'Fournisseur')
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Statut initial</span>
+                <select
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value as ProjectStatus)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+                >
+                  <option value="En cours">En cours</option>
+                  <option value="En retard">En retard</option>
+                  <option value="Terminé">Terminé</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Date de début</span>
+                <input
+                  type="date"
+                  value={newStartDate}
+                  onChange={(e) => setNewStartDate(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-[#2779bd]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Date de fin prévue</span>
+                <input
+                  type="date"
+                  value={newEndDate}
+                  onChange={(e) => setNewEndDate(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none focus:border-[#2779bd]"
+                />
+              </label>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1.5 block text-xs font-semibold text-ink">Adresse</span>
@@ -277,15 +424,62 @@ export function ProjectsView({ onSelectProject }: { onSelectProject: (id: string
                 />
               </label>
             </div>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-ink">Budget estimé HT (€)</span>
-              <input
-                value={newBudget}
-                onChange={(e) => setNewBudget(e.target.value)}
-                inputMode="decimal"
-                className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none"
-              />
-            </label>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Budget estimé HT (€)</span>
+                <input
+                  value={newBudget}
+                  onChange={(e) => setNewBudget(e.target.value)}
+                  inputMode="decimal"
+                  className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-ink">Chef de chantier</span>
+                <select
+                  value={newManagerId}
+                  onChange={(e) => setNewManagerId(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+                >
+                  {state.team.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-ink">Ouvriers affectés</span>
+              <div className="flex flex-wrap gap-2">
+                {state.team.map((m) => {
+                  const selected = newMemberIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleMember(m.id)}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                        selected
+                          ? 'border-[#111e31] bg-[#111e31] text-white'
+                          : 'border-line bg-white text-ink hover:bg-mist'
+                      }`}
+                    >
+                      <span
+                        style={{ backgroundColor: m.color }}
+                        className="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                      >
+                        {m.initials}
+                      </span>
+                      {m.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2 border-t border-line pt-4">
               <button
                 type="button"

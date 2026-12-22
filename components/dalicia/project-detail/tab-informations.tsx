@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CheckCircle2,
   Compass,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { Project } from '@/lib/dalicia-types';
 import { useDalicia } from '@/lib/dalicia-store';
-import { formatDateLongFr } from '@/lib/dalicia-format';
+import { fileToPersistentDataUrl, formatDateLongFr } from '@/lib/dalicia-format';
 import { ImageWithFallback } from '../ui-primitives';
 
 export function TabInformations({
@@ -23,9 +23,10 @@ export function TabInformations({
   project: Project;
   onEdit: () => void;
 }) {
-  const { state, addMessage } = useDalicia();
+  const { state, isBoss, addMessage, notify } = useDalicia();
   const [zoom, setZoom] = useState(1);
   const [draft, setDraft] = useState('');
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const messages = state.messages.filter((m) => m.projectId === project.id);
   const manager = state.team.find((t) => t.id === project.managerId);
@@ -39,6 +40,26 @@ export function TabInformations({
     setDraft('');
   };
 
+  const handleAttachPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToPersistentDataUrl(file, 960);
+      addMessage(
+        project.id,
+        draft.trim() || `Photo envoyée : ${file.name}`,
+        dataUrl,
+        file.name
+      );
+      setDraft('');
+      notify('Photo ajoutée au fil de chantier');
+    } catch {
+      notify('Impossible d’ajouter la photo', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   return (
     <div className="grid gap-5 xl:grid-cols-[1.05fr_0.95fr] items-start">
       {/* Left: Informations Card */}
@@ -48,13 +69,15 @@ export function TabInformations({
             <CheckCircle2 className="h-[18px] w-[18px] text-ink-muted" />
             Informations
           </h2>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-mist"
-          >
-            <Pencil className="h-3.5 w-3.5" /> Modifier
-          </button>
+          {isBoss && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-mist"
+            >
+              <Pencil className="h-3.5 w-3.5" /> Modifier
+            </button>
+          )}
         </div>
 
         {/* Zoomable Site Visual */}
@@ -198,7 +221,9 @@ export function TabInformations({
                       </div>
                     )}
                   </div>
-                  <p className="mt-1 text-[10.5px] text-ink-muted tabular">{msg.timestamp}</p>
+                  <p className="mt-1 text-[10.5px] text-ink-muted tabular">
+                    {msg.author} · {msg.timestamp}
+                  </p>
                 </div>
                 {msg.isSelf && (
                   <span
@@ -213,8 +238,15 @@ export function TabInformations({
           )}
         </div>
 
-        {/* Input box */}
+        {/* Input box with real persistent image upload */}
         <div className="mt-4 rounded-xl border border-line bg-[#fafbfc] p-2">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAttachPhoto}
+          />
           <textarea
             rows={2}
             value={draft}
@@ -231,10 +263,10 @@ export function TabInformations({
           <div className="flex items-center justify-between pt-1">
             <button
               type="button"
-              onClick={() => addMessage(project.id, 'Photo terrain ajoutée au suivi.', '/images/site-drywall.jpg', 'Avancement.jpg')}
+              onClick={() => photoInputRef.current?.click()}
               className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-ink-muted hover:bg-mist hover:text-ink"
             >
-              <ImagePlus className="h-3.5 w-3.5" /> Photo rapide
+              <ImagePlus className="h-3.5 w-3.5" /> Joindre une photo
             </button>
             <button
               type="button"

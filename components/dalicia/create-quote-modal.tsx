@@ -1,28 +1,50 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Save, Trash2 } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
 import { addDaysIso, formatMoney, todayIso } from '@/lib/dalicia-format';
-import type { QuoteLine } from '@/lib/dalicia-types';
+import type { Quote, QuoteLine } from '@/lib/dalicia-types';
 import { ModalShell } from './ui-primitives';
 
 export function CreateQuoteModal({
   onClose,
   initialTitle = '',
+  initialClientName = '',
   initialLines,
+  editingQuote,
 }: {
   onClose: () => void;
   initialTitle?: string;
+  initialClientName?: string;
   initialLines?: QuoteLine[];
+  editingQuote?: Quote;
 }) {
-  const { state, addQuote } = useDalicia();
-  const [clientId, setClientId] = useState(state.contacts[0]?.id ?? '');
-  const [projectId, setProjectId] = useState('');
-  const [title, setTitle] = useState(initialTitle);
-  const [vatRate, setVatRate] = useState(state.company.defaultVatRate);
+  const { state, currentUser, addQuote, updateQuote } = useDalicia();
+
+  const defaultClientId = useMemo(() => {
+    if (editingQuote) return editingQuote.clientId;
+    if (initialClientName) {
+      const matched = state.contacts.find(
+        (c) => c.name.toLowerCase() === initialClientName.toLowerCase()
+      );
+      if (matched) return matched.id;
+    }
+    return state.contacts.find((c) => c.type !== 'Fournisseur')?.id ?? state.contacts[0]?.id ?? '';
+  }, [editingQuote, initialClientName, state.contacts]);
+
+  const [clientId, setClientId] = useState(defaultClientId);
+  const [projectId, setProjectId] = useState(editingQuote?.projectId ?? '');
+  const [title, setTitle] = useState(editingQuote?.title ?? initialTitle);
+  const [date, setDate] = useState(editingQuote?.date ?? todayIso());
+  const [validUntil, setValidUntil] = useState(
+    editingQuote?.validUntil ?? addDaysIso(todayIso(), state.company.quoteValidityDays)
+  );
+  const [vatRate, setVatRate] = useState(editingQuote?.vatRate ?? state.company.defaultVatRate);
   const [lines, setLines] = useState<QuoteLine[]>(
-    initialLines && initialLines.length
+    editingQuote?.lines?.length
+      ? editingQuote.lines.map((l) => ({ ...l }))
+      : initialLines && initialLines.length
       ? initialLines
       : [
           {
@@ -46,7 +68,14 @@ export function CreateQuoteModal({
   const addEmptyLine = () => {
     setLines((prev) => [
       ...prev,
-      { id: `ql-${Date.now()}-${prev.length}`, description: '', quantity: 1, unit: 'm²', unitPriceCents: 0, vatRate },
+      {
+        id: `ql-${Date.now()}-${prev.length}`,
+        description: '',
+        quantity: 1,
+        unit: 'm²',
+        unitPriceCents: 0,
+        vatRate,
+      },
     ]);
   };
 
@@ -72,29 +101,38 @@ export function CreateQuoteModal({
       setError('Indiquez un titre pour le devis.');
       return;
     }
+    if (lines.length === 0) {
+      setError('Ajoutez au moins une ligne au devis.');
+      return;
+    }
     const client = state.contacts.find((c) => c.id === clientId);
     const project = state.projects.find((p) => p.id === projectId);
-    addQuote({
-      date: todayIso(),
-      validUntil: addDaysIso(todayIso(), state.company.quoteValidityDays),
-      clientId: client?.id ?? 'c-custom',
-      clientName: client?.name ?? 'Client',
-      owner: 'Julien D.',
+    const payload = {
+      date,
+      validUntil,
+      clientId: client?.id ?? editingQuote?.clientId ?? 'c-custom',
+      clientName: client?.name ?? editingQuote?.clientName ?? (initialClientName || 'Client'),
+      owner: editingQuote?.owner ?? currentUser.name,
       title: title.trim(),
       projectId: project?.id,
       projectName: project?.name,
       totalHtCents,
       vatRate,
       totalTtcCents,
-      status: 'Brouillon',
       lines,
-    });
+    };
+
+    if (editingQuote) {
+      updateQuote(editingQuote.id, payload);
+    } else {
+      addQuote({ ...payload, status: 'Brouillon' });
+    }
     onClose();
   };
 
   return (
     <ModalShell
-      title="Créer un devis"
+      title={editingQuote ? `Modifier le devis #${editingQuote.number}` : 'Créer un devis'}
       subtitle="Ajoutez des lignes libres ou piochez dans votre bibliothèque d’ouvrages."
       onClose={onClose}
       maxWidth="max-w-3xl"
@@ -157,6 +195,27 @@ export function CreateQuoteModal({
                 </option>
               ))}
             </select>
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink">Date d’émission</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-[#2779bd]"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink">Valable jusqu’au</span>
+            <input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-[#2779bd]"
+            />
           </label>
         </div>
 
@@ -228,7 +287,9 @@ export function CreateQuoteModal({
                         value={line.quantity}
                         onChange={(e) =>
                           setLines((prev) =>
-                            prev.map((l) => (l.id === line.id ? { ...l, quantity: Number(e.target.value) || 0 } : l))
+                            prev.map((l) =>
+                              l.id === line.id ? { ...l, quantity: Number(e.target.value) || 0 } : l
+                            )
                           )
                         }
                         className="h-8 w-full rounded border border-line px-2 font-mono text-xs text-ink tabular outline-none focus:border-[#2779bd]"
@@ -255,8 +316,8 @@ export function CreateQuoteModal({
                       <input
                         type="number"
                         min={0}
-                        step="1"
-                        value={(line.unitPriceCents / 100).toFixed(2)}
+                        step="0.01"
+                        value={line.unitPriceCents / 100}
                         onChange={(e) =>
                           setLines((prev) =>
                             prev.map((l) =>
@@ -320,7 +381,8 @@ export function CreateQuoteModal({
             onClick={submit}
             className="inline-flex items-center gap-2 rounded-lg bg-sun px-4 py-2 text-sm font-bold text-ink transition hover:bg-sun-hover"
           >
-            <Plus className="h-4 w-4" /> Enregistrer le devis
+            {editingQuote ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {editingQuote ? 'Mettre à jour' : 'Enregistrer le devis'}
           </button>
         </div>
       </div>

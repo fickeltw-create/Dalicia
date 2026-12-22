@@ -1,16 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Mail, MapPin, Phone, Plus, Search, Trash2 } from 'lucide-react';
+import { Mail, MapPin, MessageSquare, Pencil, Phone, Plus, Search, Trash2 } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
 import type { Contact } from '@/lib/dalicia-types';
+import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell, StatusTag } from './ui-primitives';
 
 export function ContactsView() {
-  const { state, addContact, deleteContact } = useDalicia();
+  const { state, addContact, updateContact, deleteContact } = useDalicia();
   const [filter, setFilter] = useState<'Tous' | Contact['type']>('Tous');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Contact | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
 
   const [name, setName] = useState('');
   const [type, setType] = useState<Contact['type']>('Particulier');
@@ -28,9 +31,31 @@ export function ContactsView() {
     });
   }, [state.contacts, filter, search]);
 
-  const handleCreate = () => {
+  const openCreate = () => {
+    setEditing(null);
+    setName('');
+    setType('Particulier');
+    setEmail('');
+    setPhone('');
+    setAddress('');
+    setCity('69006 Lyon');
+    setModalOpen(true);
+  };
+
+  const openEdit = (contact: Contact) => {
+    setEditing(contact);
+    setName(contact.name);
+    setType(contact.type);
+    setEmail(contact.email);
+    setPhone(contact.phone);
+    setAddress(contact.address);
+    setCity(contact.city);
+    setModalOpen(true);
+  };
+
+  const handleSave = () => {
     if (!name.trim()) return;
-    addContact({
+    const payload = {
       name: name.trim(),
       type,
       email: email.trim(),
@@ -38,12 +63,14 @@ export function ContactsView() {
       address: address.trim(),
       city: city.trim(),
       color: type === 'Professionnel' ? '#159a6c' : type === 'Fournisseur' ? '#475569' : '#2779bd',
-    });
-    setName('');
-    setEmail('');
-    setPhone('');
-    setAddress('');
+    };
+    if (editing) {
+      updateContact(editing.id, payload);
+    } else {
+      addContact(payload);
+    }
     setModalOpen(false);
+    setEditing(null);
   };
 
   return (
@@ -52,12 +79,12 @@ export function ContactsView() {
         <div>
           <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Contacts</h1>
           <p className="mt-0.5 text-sm text-ink-muted">
-            Clients particuliers, professionnels et fournisseurs au même endroit.
+            Clients particuliers, professionnels et fournisseurs avec accès direct e-mail, appel et SMS.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={openCreate}
           className="inline-flex h-10 items-center gap-2 self-start rounded-lg bg-sun px-4 text-[13.5px] font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
         >
           <Plus className="h-4 w-4" /> Ajouter un contact
@@ -95,7 +122,7 @@ export function ContactsView() {
         {filtered.map((contact) => (
           <div key={contact.id} className="surface-card rounded-xl p-5">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex min-w-0 items-center gap-3">
                 <span
                   style={{ backgroundColor: contact.color }}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -112,14 +139,24 @@ export function ContactsView() {
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Supprimer contact"
-                onClick={() => deleteContact(contact.id)}
-                className="rounded p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  aria-label="Modifier contact"
+                  onClick={() => openEdit(contact)}
+                  className="rounded p-1.5 text-ink-muted hover:bg-mist hover:text-ink"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Supprimer contact"
+                  onClick={() => setDeleteTarget(contact)}
+                  className="rounded p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
             <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-xs text-ink-muted">
               <p className="flex items-center gap-2 truncate">
@@ -132,12 +169,42 @@ export function ContactsView() {
                 <MapPin className="h-3.5 w-3.5 shrink-0" /> {contact.address}, {contact.city}
               </p>
             </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {contact.email && (
+                <a
+                  href={`mailto:${encodeURIComponent(contact.email)}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-ink hover:bg-mist"
+                >
+                  <Mail className="h-3 w-3 text-[#2779bd]" /> E-mail
+                </a>
+              )}
+              {contact.phone && (
+                <>
+                  <a
+                    href={`tel:${encodeURIComponent(contact.phone.replace(/\s+/g, ''))}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-ink hover:bg-mist"
+                  >
+                    <Phone className="h-3 w-3 text-[#159a6c]" /> Appeler
+                  </a>
+                  <a
+                    href={`sms:${encodeURIComponent(contact.phone.replace(/\s+/g, ''))}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-ink hover:bg-mist"
+                  >
+                    <MessageSquare className="h-3 w-3 text-[#111e31]" /> SMS
+                  </a>
+                </>
+              )}
+            </div>
           </div>
         ))}
       </div>
 
       {modalOpen && (
-        <ModalShell title="Ajouter un contact" onClose={() => setModalOpen(false)} maxWidth="max-w-md">
+        <ModalShell
+          title={editing ? 'Modifier le contact' : 'Ajouter un contact'}
+          onClose={() => setModalOpen(false)}
+          maxWidth="max-w-md"
+        >
           <div className="space-y-4">
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Nom complet / Raison sociale</span>
@@ -173,11 +240,22 @@ export function ContactsView() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-ink-muted">Annuler</button>
-              <button type="button" onClick={handleCreate} className="rounded-lg bg-sun px-4 py-2 text-xs font-bold text-ink hover:bg-sun-hover">Créer</button>
+              <button type="button" onClick={handleSave} className="rounded-lg bg-sun px-4 py-2 text-xs font-bold text-ink hover:bg-sun-hover">Enregistrer</button>
             </div>
           </div>
         </ModalShell>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`Supprimer « ${deleteTarget?.name ?? ''} » ?`}
+        description="Ce contact sera définitivement retiré de votre carnet."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteTarget) deleteContact(deleteTarget.id);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

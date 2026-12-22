@@ -1,6 +1,7 @@
 import type { DaliciaState } from './dalicia-types';
 
 export const SEED_STATE: DaliciaState = {
+  currentUserId: 'tm-jd',
   company: {
     name: 'Maison Durand Rénovation',
     shortCode: 'MD',
@@ -8,16 +9,16 @@ export const SEED_STATE: DaliciaState = {
     siret: '852 147 963 00021',
     phone: '04 78 52 19 63',
     email: 'contact@durand-renovation.fr',
-    managerName: 'Julien Durand',
+    managerName: 'Alain Durand',
     defaultVatRate: 10,
     quoteValidityDays: 30,
   },
   team: [
-    { id: 'tm-jd', initials: 'JD', name: 'Julien Durand', role: 'Dirigeant', hourlyRateCents: 6500, color: '#e5b522', weeklyCapacityHours: 45 },
-    { id: 'tm-kb', initials: 'KB', name: 'Karim Benali', role: 'Chef de chantier', hourlyRateCents: 5200, color: '#2779bd', weeklyCapacityHours: 40 },
-    { id: 'tm-tl', initials: 'TL', name: 'Thomas Lambert', role: 'Plaquiste', hourlyRateCents: 4400, color: '#159a6c', weeklyCapacityHours: 35 },
-    { id: 'tm-sm', initials: 'SM', name: 'Sofiane Mercier', role: 'Carreleur', hourlyRateCents: 4800, color: '#d97706', weeklyCapacityHours: 40 },
-    { id: 'tm-lp', initials: 'LP', name: 'Lucas Petit', role: 'Peintre', hourlyRateCents: 4200, color: '#6b5ce7', weeklyCapacityHours: 35 },
+    { id: 'tm-jd', initials: 'AD', name: 'Alain Durand', role: 'Dirigeant', accountRole: 'boss', email: 'alain@durand-renovation.fr', phone: '06 11 22 33 44', pin: '1234', hourlyRateCents: 6500, color: '#e5b522', weeklyCapacityHours: 45 },
+    { id: 'tm-kb', initials: 'KB', name: 'Karim Benali', role: 'Chef de chantier', accountRole: 'worker', email: 'karim@durand-renovation.fr', phone: '06 21 34 56 78', pin: '1111', hourlyRateCents: 5200, color: '#2779bd', weeklyCapacityHours: 40 },
+    { id: 'tm-tl', initials: 'TL', name: 'Thomas Lambert', role: 'Plaquiste', accountRole: 'worker', email: 'thomas@durand-renovation.fr', phone: '06 32 45 67 89', pin: '2222', hourlyRateCents: 4400, color: '#159a6c', weeklyCapacityHours: 35 },
+    { id: 'tm-sm', initials: 'SM', name: 'Sofiane Mercier', role: 'Carreleur', accountRole: 'worker', email: 'sofiane@durand-renovation.fr', phone: '06 43 56 78 90', pin: '3333', hourlyRateCents: 4800, color: '#d97706', weeklyCapacityHours: 40 },
+    { id: 'tm-lp', initials: 'LP', name: 'Lucas Petit', role: 'Peintre', accountRole: 'worker', email: 'lucas@durand-renovation.fr', phone: '06 54 67 89 01', pin: '4444', hourlyRateCents: 4200, color: '#6b5ce7', weeklyCapacityHours: 35 },
   ],
   contacts: [
     { id: 'c-lefevre', initials: 'CL', name: 'Claire et Antoine Lefèvre', type: 'Particulier', email: 'claire.lefevre@orange.fr', phone: '06 72 18 45 90', address: '18 rue des Tilleuls', city: '69006 Lyon', color: '#2779bd', notes: 'Clés confiées à Karim Benali. Accès par la cour.' },
@@ -82,7 +83,7 @@ export const SEED_STATE: DaliciaState = {
       validUntil: '2026-07-02',
       clientId: 'c-lefevre',
       clientName: 'Claire et Antoine Lefèvre',
-      owner: 'Julien D.',
+      owner: 'Alain D.',
       title: 'Rénovation complète appartement T4',
       projectId: 'p-lefevre',
       projectName: 'Rénovation T4 Lefèvre',
@@ -98,19 +99,19 @@ export const SEED_STATE: DaliciaState = {
         { id: 'ql-5', reference: 'LOT-05', description: 'Peinture', quantity: 1, unit: 'forfait', unitPriceCents: 702000, vatRate: 10 },
       ],
     },
-    { id: 'q-2026046', number: '2026046', date: '2026-05-29', validUntil: '2026-06-28', clientId: 'c-rousseau', clientName: 'Marc Rousseau', owner: 'Julien D.', title: 'Salle de bain clé en main', projectId: 'p-rousseau', projectName: 'Salle de bain Rousseau', totalHtCents: 1134545, vatRate: 10, totalTtcCents: 1248000, status: 'Envoyé', lines: [
+    { id: 'q-2026046', number: '2026046', date: '2026-05-29', validUntil: '2026-06-28', clientId: 'c-rousseau', clientName: 'Marc Rousseau', owner: 'Alain D.', title: 'Salle de bain clé en main', projectId: 'p-rousseau', projectName: 'Salle de bain Rousseau', totalHtCents: 1134545, vatRate: 10, totalTtcCents: 1248000, status: 'Envoyé', lines: [
       { id: 'ql-6', description: 'Dépose sanitaires et faïence', quantity: 1, unit: 'forfait', unitPriceCents: 185000, vatRate: 10 },
       { id: 'ql-7', description: 'Plomberie et douche à l’italienne', quantity: 1, unit: 'forfait', unitPriceCents: 529545, vatRate: 10 },
       { id: 'ql-8', description: 'Carrelage sol et faïence murale', quantity: 32, unit: 'm²', unitPriceCents: 13125, vatRate: 10 },
     ] },
-    { id: 'q-2026045', number: '2026045', date: '2026-05-27', validUntil: '2026-06-26', clientId: 'c-terrasses', clientName: 'SCI Les Terrasses', owner: 'Julien D.', title: 'Ravalement façade et isolation', projectId: 'p-terrasses', projectName: 'Ravalement façade', totalHtCents: 3538227, vatRate: 10, totalTtcCents: 3892050, status: 'Accepté', lines: [] },
-    { id: 'q-2026044', number: '2026044', date: '2026-05-22', validUntil: '2026-06-21', clientId: 'c-garnier', clientName: 'Nathalie Garnier', owner: 'Julien D.', title: 'Cuisine ouverte, dépose cloison porteuse', projectId: 'p-garnier', projectName: 'Cuisine ouverte Garnier', totalHtCents: 1695455, vatRate: 10, totalTtcCents: 1865000, status: 'Envoyé', lines: [] },
-    { id: 'q-2026043', number: '2026043', date: '2026-05-19', validUntil: '2026-06-18', clientId: 'c-moreau', clientName: 'Pierre et Julie Moreau', owner: 'Julien D.', title: 'Aménagement combles 32 m²', totalHtCents: 2210073, vatRate: 10, totalTtcCents: 2431080, status: 'Décliné', lines: [] },
-    { id: 'q-2026042', number: '2026042', date: '2026-05-15', validUntil: '2026-06-14', clientId: 'c-faure', clientName: 'Cabinet Faure Immobilier', owner: 'Julien D.', title: 'Remise en état T2 après locataire', projectId: 'p-faure', projectName: 'Remise en état T2 Faure', totalHtCents: 621818, vatRate: 10, totalTtcCents: 684000, status: 'Accepté', lines: [] },
-    { id: 'q-2026041', number: '2026041', date: '2026-05-12', validUntil: '2026-06-11', clientId: 'c-bonnet', clientName: 'Hélène Bonnet', owner: 'Julien D.', title: 'Peinture intérieure maison', projectId: 'p-bonnet', projectName: 'Peinture maison Bonnet', totalHtCents: 720000, vatRate: 10, totalTtcCents: 792000, status: 'Accepté', lines: [] },
-    { id: 'q-2026062', number: '2026062', date: '2026-09-24', validUntil: '2026-10-24', clientId: 'c-lefevre', clientName: 'Laurent et Sophie Girard', owner: 'Julien D.', title: 'Extension véranda et terrasse bois', totalHtCents: 2260000, vatRate: 10, totalTtcCents: 2486000, status: 'Envoyé', lines: [] },
-    { id: 'q-2026061', number: '2026061', date: '2026-09-21', validUntil: '2026-10-21', clientId: 'c-terrasses', clientName: 'SCI Bellecour Patrimoine', owner: 'Julien D.', title: 'Rénovation hall et cage d’escalier', totalHtCents: 2859091, vatRate: 10, totalTtcCents: 3145000, status: 'Envoyé', lines: [] },
-    { id: 'q-2026060', number: '2026060', date: '2026-09-18', validUntil: '2026-10-18', clientId: 'c-bonnet', clientName: 'Camille Fontaine', owner: 'Julien D.', title: 'Isolation combles et velux', totalHtCents: 897273, vatRate: 10, totalTtcCents: 987000, status: 'Envoyé', lines: [] },
+    { id: 'q-2026045', number: '2026045', date: '2026-05-27', validUntil: '2026-06-26', clientId: 'c-terrasses', clientName: 'SCI Les Terrasses', owner: 'Alain D.', title: 'Ravalement façade et isolation', projectId: 'p-terrasses', projectName: 'Ravalement façade', totalHtCents: 3538227, vatRate: 10, totalTtcCents: 3892050, status: 'Accepté', lines: [] },
+    { id: 'q-2026044', number: '2026044', date: '2026-05-22', validUntil: '2026-06-21', clientId: 'c-garnier', clientName: 'Nathalie Garnier', owner: 'Alain D.', title: 'Cuisine ouverte, dépose cloison porteuse', projectId: 'p-garnier', projectName: 'Cuisine ouverte Garnier', totalHtCents: 1695455, vatRate: 10, totalTtcCents: 1865000, status: 'Envoyé', lines: [] },
+    { id: 'q-2026043', number: '2026043', date: '2026-05-19', validUntil: '2026-06-18', clientId: 'c-moreau', clientName: 'Pierre et Julie Moreau', owner: 'Alain D.', title: 'Aménagement combles 32 m²', totalHtCents: 2210073, vatRate: 10, totalTtcCents: 2431080, status: 'Décliné', lines: [] },
+    { id: 'q-2026042', number: '2026042', date: '2026-05-15', validUntil: '2026-06-14', clientId: 'c-faure', clientName: 'Cabinet Faure Immobilier', owner: 'Alain D.', title: 'Remise en état T2 après locataire', projectId: 'p-faure', projectName: 'Remise en état T2 Faure', totalHtCents: 621818, vatRate: 10, totalTtcCents: 684000, status: 'Accepté', lines: [] },
+    { id: 'q-2026041', number: '2026041', date: '2026-05-12', validUntil: '2026-06-11', clientId: 'c-bonnet', clientName: 'Hélène Bonnet', owner: 'Alain D.', title: 'Peinture intérieure maison', projectId: 'p-bonnet', projectName: 'Peinture maison Bonnet', totalHtCents: 720000, vatRate: 10, totalTtcCents: 792000, status: 'Accepté', lines: [] },
+    { id: 'q-2026062', number: '2026062', date: '2026-09-24', validUntil: '2026-10-24', clientId: 'c-lefevre', clientName: 'Laurent et Sophie Girard', owner: 'Alain D.', title: 'Extension véranda et terrasse bois', totalHtCents: 2260000, vatRate: 10, totalTtcCents: 2486000, status: 'Envoyé', lines: [] },
+    { id: 'q-2026061', number: '2026061', date: '2026-09-21', validUntil: '2026-10-21', clientId: 'c-terrasses', clientName: 'SCI Bellecour Patrimoine', owner: 'Alain D.', title: 'Rénovation hall et cage d’escalier', totalHtCents: 2859091, vatRate: 10, totalTtcCents: 3145000, status: 'Envoyé', lines: [] },
+    { id: 'q-2026060', number: '2026060', date: '2026-09-18', validUntil: '2026-10-18', clientId: 'c-bonnet', clientName: 'Camille Fontaine', owner: 'Alain D.', title: 'Isolation combles et velux', totalHtCents: 897273, vatRate: 10, totalTtcCents: 987000, status: 'Envoyé', lines: [] },
   ],
   documents: [
     { id: 'inv-1', kind: 'invoice', number: 'F2026089', date: '2026-06-04', dueDate: '2026-07-04', clientName: 'Claire et Antoine Lefèvre', title: 'Acompte 30 % : rénovation T4', projectId: 'p-lefevre', projectName: 'Rénovation T4 Lefèvre', quoteNumber: '2026047', totalHtCents: 791880, totalTtcCents: 871068, status: 'Payé' },
@@ -154,7 +155,7 @@ export const SEED_STATE: DaliciaState = {
   messages: [
     { id: 'msg-1', projectId: 'p-lefevre', author: 'Karim Benali', authorInitials: 'KB', authorColor: '#2779bd', isSelf: false, text: 'Sur place. Livraison du parquet confirmée à 10h, je réceptionne.', timestamp: '26/08/2026 07:48' },
     { id: 'msg-2', projectId: 'p-lefevre', author: 'Sofiane Mercier', authorInitials: 'SM', authorColor: '#d97706', isSelf: false, text: 'J’attaque le mur de douche, le receveur est calé.', timestamp: '26/08/2026 08:31', attachmentUrl: '/images/site-bathroom.jpg', attachmentName: 'Douche en cours.jpg' },
-    { id: 'msg-3', projectId: 'p-lefevre', author: 'Julien Durand', authorInitials: 'JD', authorColor: '#111e31', isSelf: true, text: 'Parfait. Pense à laisser 2 carreaux de côté pour la niche.', timestamp: '26/08/2026 09:05' },
+    { id: 'msg-3', projectId: 'p-lefevre', author: 'Alain Durand', authorInitials: 'AD', authorColor: '#111e31', isSelf: true, text: 'Parfait. Pense à laisser 2 carreaux de côté pour la niche.', timestamp: '26/08/2026 09:05' },
     { id: 'msg-4', projectId: 'p-rousseau', author: 'Sofiane Mercier', authorInitials: 'SM', authorColor: '#d97706', isSelf: false, text: 'Étanchéité sous carrelage sèche, démarrage de la pose demain matin.', timestamp: '24/09/2026 16:40' },
   ],
   folders: [
@@ -183,8 +184,8 @@ export const SEED_STATE: DaliciaState = {
       projectId: 'p-lefevre',
       number: 'AV-2026-48-1',
       date: '2026-07-31',
-      createdBy: 'Julien Durand',
-      createdByInitials: 'JD',
+      createdBy: 'Alain Durand',
+      createdByInitials: 'AD',
       quoteNumber: '2026047',
       totalHtCents: 567400,
       status: 'Validé',
@@ -250,10 +251,10 @@ export const SEED_STATE: DaliciaState = {
     { id: 'te-7', projectId: 'p-lefevre', projectName: 'Rénovation T4 Lefèvre', phaseName: 'Plâtrerie et isolation', task: 'Reprise des bandes du faux plafond', workerId: 'tm-tl', workerName: 'Thomas Lambert', workerInitials: 'TL', workerColor: '#159a6c', date: '2026-08-26', startTime: '08:00', endTime: '11:30', durationSeconds: 12600, status: 'Terminée' },
   ],
   opportunities: [
-    { id: 'op-1', title: 'Rénovation duplex Croix-Rousse', clientName: 'Famille Bernard', stage: 'Nouveau', valueHtCents: 4200000, expectedDate: '2026-11-15', owner: 'Julien D.' },
+    { id: 'op-1', title: 'Rénovation duplex Croix-Rousse', clientName: 'Famille Bernard', stage: 'Nouveau', valueHtCents: 4200000, expectedDate: '2026-11-15', owner: 'Alain D.' },
     { id: 'op-2', title: 'Agrandissement terrasse bois', clientName: 'Paul et Emma Vial', stage: 'Visite planifiée', valueHtCents: 1450000, expectedDate: '2026-10-20', owner: 'Karim B.' },
-    { id: 'op-3', title: 'Rénovation bureaux 120 m²', clientName: 'Studio Atlas', stage: 'Devis envoyé', valueHtCents: 3680000, expectedDate: '2026-10-30', owner: 'Julien D.' },
-    { id: 'op-4', title: 'Salle de bain PMR', clientName: 'M. André Dupuis', stage: 'Négociation', valueHtCents: 1120000, expectedDate: '2026-10-08', owner: 'Julien D.' },
+    { id: 'op-3', title: 'Rénovation bureaux 120 m²', clientName: 'Studio Atlas', stage: 'Devis envoyé', valueHtCents: 3680000, expectedDate: '2026-10-30', owner: 'Alain D.' },
+    { id: 'op-4', title: 'Salle de bain PMR', clientName: 'M. André Dupuis', stage: 'Négociation', valueHtCents: 1120000, expectedDate: '2026-10-08', owner: 'Alain D.' },
     { id: 'op-5', title: 'Peinture façade cour', clientName: 'Copro Garibaldi', stage: 'Gagné', valueHtCents: 1980000, expectedDate: '2026-09-25', owner: 'Karim B.' },
   ],
 };

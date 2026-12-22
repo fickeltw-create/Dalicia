@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { FileImage, Paperclip, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
-import { formatDateFr, formatMoney, todayIso } from '@/lib/dalicia-format';
+import { fileToPersistentDataUrl, formatDateFr, formatMoney, todayIso } from '@/lib/dalicia-format';
 import type { Expense, ExpenseStatus } from '@/lib/dalicia-types';
-import { ModalShell, StatusTag, statusToneFor } from './ui-primitives';
+import { ConfirmDialog } from './confirm-dialog';
+import { ImageWithFallback, ModalShell, StatusTag, statusToneFor } from './ui-primitives';
 
 export function ExpensesView({
   initialModalOpen = false,
@@ -14,16 +15,23 @@ export function ExpensesView({
   initialModalOpen?: boolean;
   onClearModalFlag?: () => void;
 }) {
-  const { state, addExpense, updateExpenseStatus, deleteExpense } = useDalicia();
+  const { state, addExpense, updateExpense, deleteExpense, notify } = useDalicia();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Toutes' | ExpenseStatus>('Toutes');
   const [modalOpen, setModalOpen] = useState(initialModalOpen);
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<Expense | null>(null);
 
   const [supplier, setSupplier] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<Expense['category']>('Matériaux');
   const [projectId, setProjectId] = useState(state.projects[0]?.id ?? '');
   const [amountHt, setAmountHt] = useState('');
+  const [status, setStatus] = useState<ExpenseStatus>('À valider');
+  const [receiptUrl, setReceiptUrl] = useState<string | undefined>(undefined);
+  const [receiptName, setReceiptName] = useState<string | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -36,33 +44,84 @@ export function ExpensesView({
 
   const totalHt = useMemo(() => state.expenses.reduce((s, e) => s + e.totalHtCents, 0), [state.expenses]);
   const toValidateHt = useMemo(
-    () => state.expenses.filter((e) => e.status === 'À valider' || e.status === 'Non payée').reduce((s, e) => s + e.totalHtCents, 0),
+    () =>
+      state.expenses
+        .filter((e) => e.status === 'À valider' || e.status === 'Non payée')
+        .reduce((s, e) => s + e.totalHtCents, 0),
     [state.expenses]
   );
 
+  const openCreate = () => {
+    setEditing(null);
+    setSupplier('');
+    setTitle('');
+    setCategory('Matériaux');
+    setProjectId(state.projects[0]?.id ?? '');
+    setAmountHt('');
+    setStatus('À valider');
+    setReceiptUrl(undefined);
+    setReceiptName(undefined);
+    setModalOpen(true);
+  };
+
+  const openEdit = (exp: Expense) => {
+    setEditing(exp);
+    setSupplier(exp.supplier);
+    setTitle(exp.title);
+    setCategory(exp.category);
+    setProjectId(exp.projectId ?? '');
+    setAmountHt((exp.totalHtCents / 100).toFixed(2));
+    setStatus(exp.status);
+    setReceiptUrl(exp.receiptUrl);
+    setReceiptName(exp.receiptName);
+    setModalOpen(true);
+  };
+
   const closeModal = () => {
     setModalOpen(false);
+    setEditing(null);
     onClearModalFlag?.();
   };
 
-  const handleCreate = () => {
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToPersistentDataUrl(file, 960);
+      setReceiptUrl(dataUrl);
+      setReceiptName(file.name);
+      notify('Justificatif ajouté');
+    } catch {
+      notify('Impossible de lire le justificatif', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSave = () => {
     const ht = Math.round((Number(amountHt.replace(',', '.')) || 0) * 100);
-    if (!supplier.trim() || !title.trim() || ht <= 0) return;
+    if (!supplier.trim() || !title.trim() || ht <= 0) {
+      notify('Complétez le fournisseur, la désignation et le montant', 'warning');
+      return;
+    }
     const project = state.projects.find((p) => p.id === projectId);
-    addExpense({
+    const payload = {
       supplier: supplier.trim(),
       title: title.trim(),
       category,
       projectId: project?.id,
       projectName: project?.name ?? 'Frais généraux',
-      date: todayIso(),
       totalHtCents: ht,
       totalTtcCents: Math.round(ht * 1.2),
-      status: 'À valider',
-    });
-    setSupplier('');
-    setTitle('');
-    setAmountHt('');
+      status,
+      receiptUrl,
+      receiptName,
+    };
+    if (editing) {
+      updateExpense(editing.id, payload);
+    } else {
+      addExpense({ ...payload, date: todayIso() });
+    }
     closeModal();
   };
 
@@ -72,12 +131,12 @@ export function ExpensesView({
         <div>
           <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Dépenses</h1>
           <p className="mt-0.5 text-sm text-ink-muted">
-            Centralisez vos factures fournisseurs et suivez leur impact sur la marge.
+            Centralisez vos factures fournisseurs, justificatifs photo et suivez leur impact sur la marge.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={openCreate}
           className="inline-flex h-10 items-center gap-2 self-start rounded-lg bg-sun px-4 text-[13.5px] font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
         >
           <Plus className="h-4 w-4" /> Créer une dépense
@@ -137,7 +196,7 @@ export function ExpensesView({
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3 text-right">Montant HT</th>
                 <th className="px-4 py-3 text-right">Statut</th>
-                <th className="w-12 px-3 py-3" />
+                <th className="w-28 px-3 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -154,30 +213,37 @@ export function ExpensesView({
                     {formatMoney(exp.totalHtCents)}
                   </td>
                   <td className="px-4 py-3.5 text-right">
-                    <select
-                      aria-label={`Statut de ${exp.title}`}
-                      value={exp.status}
-                      onChange={(e) => updateExpenseStatus(exp.id, e.target.value as ExpenseStatus)}
-                      className="text-xs font-medium text-ink-muted outline-none"
-                    >
-                      <option value="À valider">À valider</option>
-                      <option value="Validée">Validée</option>
-                      <option value="Payée">Payée</option>
-                      <option value="Non payée">Non payée</option>
-                    </select>
-                    <div className="mt-0.5">
-                      <StatusTag label={exp.status} tone={statusToneFor(exp.status)} />
-                    </div>
+                    <StatusTag label={exp.status} tone={statusToneFor(exp.status)} />
                   </td>
                   <td className="px-3 py-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => deleteExpense(exp.id)}
-                      className="rounded p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
-                      aria-label="Supprimer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      {exp.receiptUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceipt(exp)}
+                          title="Voir le justificatif"
+                          className="rounded p-1.5 text-[#2779bd] hover:bg-mist"
+                        >
+                          <FileImage className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEdit(exp)}
+                        title="Modifier"
+                        className="rounded p-1.5 text-ink-muted hover:bg-mist hover:text-ink"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(exp)}
+                        className="rounded p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                        aria-label="Supprimer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -187,20 +253,38 @@ export function ExpensesView({
       </section>
 
       {modalOpen && (
-        <ModalShell title="Créer une dépense" onClose={closeModal} maxWidth="max-w-lg">
+        <ModalShell
+          title={editing ? 'Modifier la dépense' : 'Créer une dépense'}
+          onClose={closeModal}
+          maxWidth="max-w-lg"
+        >
           <div className="space-y-4">
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Fournisseur</span>
-              <input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ex. Point.P Lyon" className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+              <input
+                value={supplier}
+                onChange={(e) => setSupplier(e.target.value)}
+                placeholder="Ex. Point.P Lyon"
+                className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none"
+              />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Désignation</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Carrelage et colle" className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex. Carrelage et colle"
+                className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none"
+              />
             </label>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold text-ink">Catégorie</span>
-                <select value={category} onChange={(e) => setCategory(e.target.value as Expense['category'])} className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none">
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as Expense['category'])}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+                >
                   <option>Matériaux</option>
                   <option>Location</option>
                   <option>Sous-traitance</option>
@@ -210,24 +294,113 @@ export function ExpensesView({
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-semibold text-ink">Montant HT (€)</span>
-                <input value={amountHt} onChange={(e) => setAmountHt(e.target.value)} inputMode="decimal" placeholder="1250.00" className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none" />
+                <input
+                  value={amountHt}
+                  onChange={(e) => setAmountHt(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="1250.00"
+                  className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Statut</span>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as ExpenseStatus)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+                >
+                  <option value="À valider">À valider</option>
+                  <option value="Validée">Validée</option>
+                  <option value="Payée">Payée</option>
+                  <option value="Non payée">Non payée</option>
+                </select>
               </label>
             </div>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink">Chantier lié</span>
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none">
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none"
+              >
+                <option value="">Frais généraux</option>
                 {state.projects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
                 ))}
               </select>
             </label>
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-ink">Justificatif (photo / ticket)</span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.pdf"
+                className="hidden"
+                onChange={handleReceiptUpload}
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-mist"
+                >
+                  <Paperclip className="h-3.5 w-3.5" />
+                  {receiptName ? 'Changer le justificatif' : 'Joindre un justificatif'}
+                </button>
+                {receiptName && (
+                  <span className="truncate text-xs text-ink-muted">{receiptName}</span>
+                )}
+              </div>
+            </div>
             <div className="flex justify-end gap-2 border-t border-line pt-4">
-              <button type="button" onClick={closeModal} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink-muted">Annuler</button>
-              <button type="button" onClick={handleCreate} className="rounded-lg bg-sun px-4 py-2 text-sm font-bold text-ink hover:bg-sun-hover">Enregistrer</button>
+              <button
+                type="button"
+                onClick={closeModal}
+                className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                className="rounded-lg bg-sun px-4 py-2 text-sm font-bold text-ink hover:bg-sun-hover"
+              >
+                Enregistrer
+              </button>
             </div>
           </div>
         </ModalShell>
       )}
+
+      {previewReceipt && (
+        <ModalShell
+          title={`Justificatif — ${previewReceipt.supplier}`}
+          subtitle={previewReceipt.receiptName ?? previewReceipt.title}
+          onClose={() => setPreviewReceipt(null)}
+          maxWidth="max-w-xl"
+        >
+          <div className="overflow-hidden rounded-xl border border-line bg-mist">
+            <ImageWithFallback
+              src={previewReceipt.receiptUrl}
+              alt={previewReceipt.receiptName ?? 'Justificatif'}
+              className="max-h-[65vh] w-full object-contain"
+            />
+          </div>
+        </ModalShell>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`Supprimer la dépense « ${deleteTarget?.title ?? ''} » ?`}
+        description="Cette écriture fournisseur sera définitivement retirée."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteTarget) deleteExpense(deleteTarget.id);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

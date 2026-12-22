@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   Eye,
+  FilePlus2,
   Info,
   PenTool,
   Printer,
@@ -11,29 +13,59 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react';
-import type { ClosureReport, Project } from '@/lib/dalicia-types';
+import type { ClosureReport, ExternalSignTarget, Project } from '@/lib/dalicia-types';
 import { useDalicia } from '@/lib/dalicia-store';
-import { formatMoney } from '@/lib/dalicia-format';
+import { formatDateFr, formatMoney } from '@/lib/dalicia-format';
+import { SendDocumentModal } from '../send-document-modal';
 import { ModalShell, StatusTag, statusToneFor } from '../ui-primitives';
 
-export function TabPV({ project }: { project: Project }) {
-  const { state, sendClosureReport, toggleClosureLotStatus, signClosureReport } = useDalicia();
+export function TabPV({
+  project,
+  onPreviewPortal,
+}: {
+  project: Project;
+  onPreviewPortal?: (target: ExternalSignTarget) => void;
+}) {
+  const {
+    state,
+    isBoss,
+    createClosureReportForProject,
+    sendClosureReport,
+    toggleClosureLotStatus,
+    signClosureReport,
+  } = useDalicia();
   const [signingOpen, setSigningOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
 
-  const report =
-    state.closureReports.find((r) => r.projectId === project.id) ?? state.closureReports[0];
+  const report = state.closureReports.find((r) => r.projectId === project.id) ?? null;
 
   if (!report) {
     return (
-      <div className="surface-card rounded-xl p-10 text-center text-sm text-ink-muted">
-        Aucun procès-verbal de réception généré pour ce chantier.
+      <div className="surface-card rounded-xl p-10 text-center">
+        <FilePlus2 className="mx-auto h-10 w-10 text-ink-muted" />
+        <h3 className="mt-3 text-base font-bold text-ink">
+          Aucun PV de réception généré pour « {project.name} »
+        </h3>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-muted">
+          Générez le procès-verbal pré-rempli à partir du chantier et du devis associé pour
+          l’envoyer par e-mail ou SMS à votre client.
+        </p>
+        {isBoss && (
+          <button
+            type="button"
+            onClick={() => createClosureReportForProject(project.id)}
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-sun px-5 text-sm font-bold text-ink hover:bg-sun-hover"
+          >
+            <FilePlus2 className="h-4 w-4" /> Générer le PV de réception
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      {/* Header action bar matching Screenshot 8 */}
+      {/* Header action bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-mono text-lg font-bold text-ink">{report.number}</h2>
@@ -47,26 +79,34 @@ export function TabPV({ project }: { project: Project }) {
           >
             <Printer className="h-4 w-4" /> Imprimer
           </button>
+          {onPreviewPortal && (
+            <button
+              type="button"
+              onClick={() => onPreviewPortal({ kind: 'pv', id: report.id })}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-white px-3.5 text-xs font-semibold text-ink hover:bg-mist"
+            >
+              <ExternalLink className="h-4 w-4" /> Lien client
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => sendClosureReport(report.id)}
+            onClick={() => setSendOpen(true)}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-sun px-4 text-[13px] font-bold text-ink hover:bg-sun-hover"
           >
-            <Send className="h-4 w-4" /> Envoyer
+            <Send className="h-4 w-4" /> Envoyer (Email / SMS)
           </button>
           <button
             type="button"
             onClick={() => setSigningOpen(true)}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-bold text-white hover:bg-ink-hover"
           >
-            <PenTool className="h-4 w-4 text-[#f5c533]" /> Signer
+            <PenTool className="h-4 w-4 text-[#f5c533]" /> Signer sur place
           </button>
         </div>
       </div>
 
       {/* Main 2-column layout: Timeline + Printable Document */}
       <div className="grid gap-6 xl:grid-cols-[260px_1fr] items-start">
-        {/* Left: Activity Timeline */}
         <aside className="no-print space-y-5 pt-2">
           {report.events.map((ev, idx) => (
             <div key={ev.id} className="relative flex gap-3.5">
@@ -103,7 +143,6 @@ export function TabPV({ project }: { project: Project }) {
           ))}
         </aside>
 
-        {/* Right: Formal Printable Document */}
         <article className="surface-card rounded-xl p-6 sm:p-10">
           <div className="flex flex-col justify-between gap-4 border-b-2 border-[#f5c533] pb-6 sm:flex-row sm:items-start">
             <div className="flex items-start gap-4">
@@ -132,12 +171,11 @@ export function TabPV({ project }: { project: Project }) {
                 des travaux
               </h4>
               <p className="mt-1 font-mono text-xs text-ink-muted tabular">
-                N° {report.number} · Établi le 25/09/2026
+                N° {report.number} · Établi le {formatDateFr(report.createdDate)}
               </p>
             </div>
           </div>
 
-          {/* 1. Les parties */}
           <div className="mt-7">
             <div className="flex items-center gap-2.5 text-xs font-extrabold uppercase tracking-[0.06em] text-ink">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] text-white">
@@ -153,7 +191,7 @@ export function TabPV({ project }: { project: Project }) {
                 <p className="mt-1.5 text-sm font-bold text-ink">{report.clientName}</p>
                 <p className="text-xs text-ink-muted">{report.clientAddress}</p>
                 <p className="text-xs text-ink-muted">
-                  {report.clientEmail} · {report.clientPhone}
+                  {report.clientEmail} {report.clientPhone ? `· ${report.clientPhone}` : ''}
                 </p>
               </div>
               <div className="rounded-lg border border-line bg-[#fafbfc] p-4">
@@ -162,12 +200,13 @@ export function TabPV({ project }: { project: Project }) {
                 </p>
                 <p className="mt-1.5 text-sm font-bold text-ink">{state.company.name}</p>
                 <p className="text-xs text-ink-muted">SAS · SIRET {state.company.siret}</p>
-                <p className="text-xs text-ink-muted">Représentée par {state.company.managerName}, gérant</p>
+                <p className="text-xs text-ink-muted">
+                  Représentée par {state.company.managerName}, gérant
+                </p>
               </div>
             </div>
           </div>
 
-          {/* 2. Objet */}
           <div className="mt-7">
             <div className="flex items-center gap-2.5 text-xs font-extrabold uppercase tracking-[0.06em] text-ink">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] text-white">
@@ -199,7 +238,6 @@ export function TabPV({ project }: { project: Project }) {
             </dl>
           </div>
 
-          {/* 3. Travaux réceptionnés */}
           <div className="mt-7">
             <div className="flex items-center gap-2.5 text-xs font-extrabold uppercase tracking-[0.06em] text-ink">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] text-white">
@@ -239,7 +277,6 @@ export function TabPV({ project }: { project: Project }) {
             </div>
           </div>
 
-          {/* Signature block if signed */}
           {report.signatureDataUrl && (
             <div className="mt-8 rounded-xl border border-[#bde6d5] bg-[#f3fbf7] p-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -255,6 +292,7 @@ export function TabPV({ project }: { project: Project }) {
                   )}
                 </div>
                 <div className="rounded-lg border border-line bg-white p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={report.signatureDataUrl}
                     alt="Signature du maître d’ouvrage"
@@ -266,6 +304,23 @@ export function TabPV({ project }: { project: Project }) {
           )}
         </article>
       </div>
+
+      {sendOpen && (
+        <SendDocumentModal
+          open={true}
+          onClose={() => setSendOpen(false)}
+          kind="pv"
+          id={report.id}
+          number={report.number}
+          title={project.name}
+          clientName={report.clientName}
+          defaultEmail={report.clientEmail}
+          defaultPhone={report.clientPhone}
+          totalTtcCents={report.amountTtcCents}
+          onSent={(channel, recipient) => sendClosureReport(report.id, channel, recipient)}
+          onPreviewPortal={onPreviewPortal}
+        />
+      )}
 
       {signingOpen && (
         <SignatureModal
@@ -375,8 +430,8 @@ function SignatureModal({
             <p className="font-bold text-ink">{report.clientName}</p>
           </div>
           <div>
-            <p className="text-ink-muted">Devis signé</p>
-            <p className="font-mono font-bold text-ink">{report.quoteRef.match(/\d{7}/)?.[0] ?? '2026047'}</p>
+            <p className="text-ink-muted">Référence</p>
+            <p className="font-mono font-bold text-ink">{report.number}</p>
           </div>
           <div>
             <p className="text-ink-muted">Travaux</p>
@@ -384,7 +439,6 @@ function SignatureModal({
           </div>
         </div>
 
-        {/* Decision */}
         <div>
           <p className="mb-2 text-xs font-bold text-ink">Votre décision</p>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -422,7 +476,6 @@ function SignatureModal({
           )}
         </div>
 
-        {/* Canvas Pad */}
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-xs font-bold text-ink">Signature du maître d’ouvrage</span>

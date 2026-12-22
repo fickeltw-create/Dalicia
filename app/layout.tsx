@@ -27,7 +27,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" className={`${plusJakarta.variable} ${ibmPlexMono.variable}`}>
+    <html
+      lang="fr"
+      data-theme="liquid"
+      suppressHydrationWarning
+      className={`${plusJakarta.variable} ${ibmPlexMono.variable}`}
+    >
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

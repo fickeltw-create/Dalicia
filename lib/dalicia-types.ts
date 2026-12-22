@@ -37,6 +37,15 @@ export type InvoiceStatus = 'Brouillon' | 'Envoyé' | 'Payé' | 'Impayé';
 export type ProjectStatus = 'En cours' | 'En retard' | 'Terminé' | 'Archivé';
 export type ExpenseStatus = 'À valider' | 'Validée' | 'Payée' | 'Non payée';
 export type DocumentKind = 'invoice' | 'credit-note' | 'purchase-order' | 'delivery-note';
+export type UserRole = 'boss' | 'worker';
+
+export type DocumentEvent = {
+  id: string;
+  label: string;
+  detail?: string;
+  timestamp: string;
+  kind: 'created' | 'updated' | 'sent' | 'opened' | 'signed' | 'paid';
+};
 
 export type QuoteLine = {
   id: string;
@@ -64,6 +73,9 @@ export type Quote = {
   totalTtcCents: number;
   status: QuoteStatus;
   lines: QuoteLine[];
+  signatureDataUrl?: string | null;
+  signedAt?: string | null;
+  events?: DocumentEvent[];
 };
 
 export type BillingDocument = {
@@ -73,6 +85,8 @@ export type BillingDocument = {
   date: string;
   dueDate: string;
   clientName: string;
+  clientEmail?: string;
+  clientPhone?: string;
   title: string;
   projectId?: string;
   projectName?: string;
@@ -80,6 +94,9 @@ export type BillingDocument = {
   totalHtCents: number;
   totalTtcCents: number;
   status: InvoiceStatus;
+  signatureDataUrl?: string | null;
+  signedAt?: string | null;
+  events?: DocumentEvent[];
 };
 
 export type Contact = {
@@ -101,6 +118,10 @@ export type TeamMember = {
   initials: string;
   name: string;
   role: string;
+  accountRole: UserRole;
+  email: string;
+  phone?: string;
+  pin?: string;
   hourlyRateCents: number;
   color: string;
   weeklyCapacityHours: number;
@@ -134,7 +155,7 @@ export type ProjectPhase = {
   id: string;
   projectId: string;
   name: string;
-  startDay: number; // offset from timeline start (0..41)
+  startDay: number;
   durationDays: number;
   color: string;
   assigneeId: string;
@@ -212,13 +233,7 @@ export type ClosureReportLot = {
   note?: string;
 };
 
-export type ClosureReportEvent = {
-  id: string;
-  label: string;
-  detail?: string;
-  timestamp: string;
-  kind: 'created' | 'updated' | 'sent' | 'opened' | 'signed';
-};
+export type ClosureReportEvent = DocumentEvent;
 
 export type ClosureReport = {
   id: string;
@@ -274,6 +289,8 @@ export type Expense = {
   totalHtCents: number;
   totalTtcCents: number;
   status: ExpenseStatus;
+  receiptUrl?: string;
+  receiptName?: string;
 };
 
 export type TimeEntry = {
@@ -286,8 +303,8 @@ export type TimeEntry = {
   workerName: string;
   workerInitials: string;
   workerColor: string;
-  date: string; // YYYY-MM-DD
-  startTime: string; // HH:MM
+  date: string;
+  startTime: string;
   endTime: string | null;
   durationSeconds: number;
   status: 'En cours' | 'En pause' | 'Terminée';
@@ -301,6 +318,7 @@ export type Opportunity = {
   valueHtCents: number;
   expectedDate: string;
   owner: string;
+  notes?: string;
 };
 
 export type CompanyProfile = {
@@ -315,7 +333,13 @@ export type CompanyProfile = {
   quoteValidityDays: number;
 };
 
+export type ExternalSignTarget =
+  | { kind: 'quote'; id: string }
+  | { kind: 'invoice'; id: string }
+  | { kind: 'pv'; id: string };
+
 export type DaliciaState = {
+  currentUserId: string;
   company: CompanyProfile;
   contacts: Contact[];
   team: TeamMember[];

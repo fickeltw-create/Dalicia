@@ -1,19 +1,28 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
+  Briefcase,
   Check,
   Database,
+  FilePlus2,
   Globe,
+  HardHat,
+  ImagePlus,
+  LogIn,
+  Pencil,
   Plus,
   RotateCcw,
   Send,
   Sparkles,
+  Trash2,
+  UsersRound,
 } from 'lucide-react';
 import { useDalicia } from '@/lib/dalicia-store';
-import { formatDateFr, formatMoney } from '@/lib/dalicia-format';
-import type { Opportunity, QuoteLine } from '@/lib/dalicia-types';
-import { StatusTag, statusToneFor } from './ui-primitives';
+import { fileToPersistentDataUrl, formatDateFr, formatMoney } from '@/lib/dalicia-format';
+import type { Opportunity, QuoteLine, TeamMember, UserRole } from '@/lib/dalicia-types';
+import { ConfirmDialog } from './confirm-dialog';
+import { ImageWithFallback, ModalShell, StatusTag, statusToneFor } from './ui-primitives';
 
 const QUOTE_TEMPLATES: Array<{ name: string; desc: string; lines: QuoteLine[] }> = [
   {
@@ -91,50 +100,91 @@ export function QuoteTemplatesView({
 
 const STAGES: Opportunity['stage'][] = ['Nouveau', 'Visite planifiée', 'Devis envoyé', 'Négociation', 'Gagné'];
 
-export function OpportunitiesView() {
-  const { state, moveOpportunity, addOpportunity } = useDalicia();
+export function OpportunitiesView({
+  onConvertToQuote,
+}: {
+  onConvertToQuote?: (op: Opportunity) => void;
+}) {
+  const { state, currentUser, moveOpportunity, addOpportunity, updateOpportunity, deleteOpportunity } = useDalicia();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Opportunity | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Opportunity | null>(null);
+
   const [title, setTitle] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [valueEur, setValueEur] = useState('15000');
+  const [expectedDate, setExpectedDate] = useState('2026-11-30');
+  const [stage, setStage] = useState<Opportunity['stage']>('Nouveau');
+  const [notes, setNotes] = useState('');
+
+  const openCreate = () => {
+    setEditing(null);
+    setTitle('');
+    setClientName('');
+    setValueEur('15000');
+    setExpectedDate('2026-11-30');
+    setStage('Nouveau');
+    setNotes('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (op: Opportunity) => {
+    setEditing(op);
+    setTitle(op.title);
+    setClientName(op.clientName);
+    setValueEur(String(Math.round(op.valueHtCents / 100)));
+    setExpectedDate(op.expectedDate);
+    setStage(op.stage);
+    setNotes(op.notes ?? '');
+    setModalOpen(true);
+  };
+
+  const handleSave = () => {
+    if (!title.trim()) return;
+    const payload = {
+      title: title.trim(),
+      clientName: clientName.trim() || 'Nouveau prospect',
+      stage,
+      valueHtCents: Math.round((Number(valueEur) || 0) * 100),
+      expectedDate,
+      owner: editing?.owner ?? currentUser.name,
+      notes: notes.trim() || undefined,
+    };
+    if (editing) {
+      updateOpportunity(editing.id, payload);
+    } else {
+      addOpportunity(payload);
+    }
+    setModalOpen(false);
+    setEditing(null);
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Opportunités</h1>
-        <div className="flex gap-2">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Nouvelle opportunité..."
-            className="h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (!title.trim()) return;
-              addOpportunity({
-                title: title.trim(),
-                clientName: 'Nouveau prospect',
-                stage: 'Nouveau',
-                valueHtCents: 1500000,
-                expectedDate: '2026-11-30',
-                owner: 'Julien D.',
-              });
-              setTitle('');
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-sun px-4 text-xs font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" /> Ajouter
-          </button>
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Opportunités</h1>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            Suivez vos prospects et transformez une opportunité en devis en un clic.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex h-10 items-center gap-1.5 self-start rounded-lg bg-sun px-4 text-xs font-bold text-ink hover:bg-sun-hover whitespace-nowrap"
+        >
+          <Plus className="h-4 w-4" /> Nouvelle opportunité
+        </button>
       </div>
 
       <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-3 xl:grid-cols-5">
-        {STAGES.map((stage) => {
-          const items = state.opportunities.filter((o) => o.stage === stage);
+        {STAGES.map((st) => {
+          const items = state.opportunities.filter((o) => o.stage === st);
           const stageTotal = items.reduce((s, o) => s + o.valueHtCents, 0);
           return (
-            <div key={stage} className="rounded-xl bg-mist/70 p-3">
+            <div key={st} className="rounded-xl bg-mist/70 p-3">
               <div className="mb-3 flex items-center justify-between px-1">
-                <h2 className="text-xs font-bold text-ink">{stage}</h2>
+                <h2 className="text-xs font-bold text-ink">{st}</h2>
                 <span className="font-mono text-[11px] font-semibold text-ink-muted tabular">
                   {formatMoney(stageTotal, false)}
                 </span>
@@ -142,7 +192,27 @@ export function OpportunitiesView() {
               <div className="space-y-2.5">
                 {items.map((op) => (
                   <div key={op.id} className="surface-card rounded-lg p-3">
-                    <p className="text-[13px] font-bold text-ink">{op.title}</p>
+                    <div className="flex items-start justify-between gap-1">
+                      <p className="text-[13px] font-bold text-ink">{op.title}</p>
+                      <div className="flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(op)}
+                          className="rounded p-1 text-ink-muted hover:bg-mist hover:text-ink"
+                          aria-label="Modifier"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(op)}
+                          className="rounded p-1 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                          aria-label="Supprimer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
                     <p className="mt-0.5 text-xs text-ink-muted">{op.clientName}</p>
                     <p className="mt-2 font-mono text-xs font-bold text-ink tabular">
                       {formatMoney(op.valueHtCents, false)} HT
@@ -157,6 +227,15 @@ export function OpportunitiesView() {
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
+                    {onConvertToQuote && (
+                      <button
+                        type="button"
+                        onClick={() => onConvertToQuote(op)}
+                        className="mt-2 inline-flex h-7 w-full items-center justify-center gap-1 rounded border border-line bg-white text-[11px] font-semibold text-ink hover:bg-mist"
+                      >
+                        <FilePlus2 className="h-3 w-3" /> Convertir en devis
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -164,23 +243,100 @@ export function OpportunitiesView() {
           );
         })}
       </div>
+
+      {modalOpen && (
+        <ModalShell
+          title={editing ? 'Modifier l’opportunité' : 'Nouvelle opportunité'}
+          onClose={() => setModalOpen(false)}
+          maxWidth="max-w-md"
+        >
+          <div className="space-y-4">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-ink">Titre du projet</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-ink">Client / Prospect</span>
+              <input value={clientName} onChange={(e) => setClientName(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Montant estimé HT (€)</span>
+                <input type="number" value={valueEur} onChange={(e) => setValueEur(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Date prévue</span>
+                <input type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none" />
+              </label>
+            </div>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-ink">Étape</span>
+              <select value={stage} onChange={(e) => setStage(e.target.value as Opportunity['stage'])} className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none">
+                {STAGES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-ink">Notes</span>
+              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none" />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-ink-muted">Annuler</button>
+              <button type="button" onClick={handleSave} className="rounded-lg bg-sun px-4 py-2 text-xs font-bold text-ink hover:bg-sun-hover">Enregistrer</button>
+            </div>
+          </div>
+        </ModalShell>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`Supprimer « ${deleteTarget?.title ?? ''} » ?`}
+        description="Cette opportunité sera retirée définitivement du pipeline."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteTarget) deleteOpportunity(deleteTarget.id);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
 
 export function MessagesInboxView({ onOpenProject }: { onOpenProject: (id: string) => void }) {
-  const { state, addMessage } = useDalicia();
-  const [selectedProjectId, setSelectedProjectId] = useState(state.projects[0]?.id ?? '');
+  const { state, isBoss, currentUser, addMessage, notify } = useDalicia();
+  const visibleProjects = isBoss
+    ? state.projects
+    : state.projects.filter((p) => p.memberIds.includes(currentUser.id) || p.managerId === currentUser.id);
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    visibleProjects[0]?.id ?? state.projects[0]?.id ?? ''
+  );
   const [draft, setDraft] = useState('');
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const messages = state.messages.filter((m) => m.projectId === selectedProjectId);
+
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedProjectId) return;
+    try {
+      const dataUrl = await fileToPersistentDataUrl(file, 960);
+      addMessage(selectedProjectId, draft.trim() || `Photo : ${file.name}`, dataUrl, file.name);
+      setDraft('');
+      notify('Photo envoyée dans le fil');
+    } catch {
+      notify('Impossible d’envoyer la photo', 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   return (
     <div className="space-y-5">
       <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Messages</h1>
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <section className="surface-card divide-y divide-line overflow-hidden rounded-xl">
-          {state.projects.slice(0, 5).map((p) => {
+          {(visibleProjects.length > 0 ? visibleProjects : state.projects).map((p) => {
             const count = state.messages.filter((m) => m.projectId === p.id).length;
             return (
               <button
@@ -225,13 +381,37 @@ export function MessagesInboxView({ onOpenProject }: { onOpenProject: (id: strin
                   <div className={`max-w-[78%] rounded-xl px-3.5 py-2.5 text-[13px] ${m.isSelf ? 'bg-[#e8edf2]' : 'border border-line bg-[#fafbfc]'}`}>
                     <p className="text-[11px] font-bold text-ink-muted">{m.author}</p>
                     <p className="mt-0.5 text-ink">{m.text}</p>
+                    {m.attachmentUrl && (
+                      <div className="mt-2 overflow-hidden rounded-lg border border-line">
+                        <ImageWithFallback
+                          src={m.attachmentUrl}
+                          alt={m.attachmentName ?? 'Photo'}
+                          className="h-40 w-full object-cover"
+                        />
+                      </div>
+                    )}
                     <p className="mt-1 text-[10px] text-ink-muted">{m.timestamp}</p>
                   </div>
                 </div>
               ))
             )}
           </div>
-          <div className="flex gap-2 border-t border-line pt-3">
+          <div className="flex items-center gap-2 border-t border-line pt-3">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhoto}
+            />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink-muted hover:bg-mist hover:text-ink"
+              aria-label="Joindre une photo"
+            >
+              <ImagePlus className="h-4 w-4" />
+            </button>
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -263,13 +443,26 @@ export function MessagesInboxView({ onOpenProject }: { onOpenProject: (id: strin
 }
 
 export function TasksGlobalView({ onOpenProject }: { onOpenProject: (id: string) => void }) {
-  const { state, toggleTask, addTask } = useDalicia();
+  const { state, isBoss, currentUser, toggleTask, addTask, deleteTask } = useDalicia();
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState(state.projects[0]?.id ?? '');
+  const [assigneeId, setAssigneeId] = useState(currentUser.id);
+
+  const visibleTasks = isBoss
+    ? state.tasks
+    : state.tasks.filter(
+        (t) =>
+          t.assigneeId === currentUser.id ||
+          state.projects.some(
+            (p) => p.id === t.projectId && (p.memberIds.includes(currentUser.id) || p.managerId === currentUser.id)
+          )
+      );
 
   return (
     <div className="space-y-5">
-      <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">Tâches</h1>
+      <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">
+        {isBoss ? 'Tâches' : 'Mes tâches'}
+      </h1>
       <div className="flex flex-wrap gap-2">
         <input
           value={title}
@@ -286,6 +479,17 @@ export function TasksGlobalView({ onOpenProject }: { onOpenProject: (id: string)
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </select>
+        {isBoss && (
+          <select
+            value={assigneeId}
+            onChange={(e) => setAssigneeId(e.target.value)}
+            className="h-10 rounded-lg border border-line bg-white px-3 text-sm outline-none"
+          >
+            {state.team.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -293,7 +497,7 @@ export function TasksGlobalView({ onOpenProject }: { onOpenProject: (id: string)
             addTask({
               projectId,
               title: title.trim(),
-              assigneeId: 'tm-kb',
+              assigneeId: isBoss ? assigneeId : currentUser.id,
               dayOffset: 8,
               dueDate: '2026-10-02',
               done: false,
@@ -308,7 +512,7 @@ export function TasksGlobalView({ onOpenProject }: { onOpenProject: (id: string)
       </div>
 
       <section className="surface-card divide-y divide-line overflow-hidden rounded-xl">
-        {state.tasks.map((task) => {
+        {visibleTasks.map((task) => {
           const project = state.projects.find((p) => p.id === task.projectId);
           const assignee = state.team.find((t) => t.id === task.assigneeId);
           return (
@@ -340,11 +544,20 @@ export function TasksGlobalView({ onOpenProject }: { onOpenProject: (id: string)
               {assignee && (
                 <span
                   style={{ backgroundColor: assignee.color }}
+                  title={assignee.name}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
                 >
                   {assignee.initials}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => deleteTask(task.id)}
+                className="rounded-lg p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                aria-label="Supprimer tâche"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           );
         })}
@@ -517,17 +730,96 @@ export function VisibilityView() {
   );
 }
 
-export function SettingsView({ isBillingOnly = false }: { isBillingOnly?: boolean }) {
-  const { state, updateCompany, resetDemoData } = useDalicia();
+const TEAM_COLORS = ['#2779bd', '#159a6c', '#e5a319', '#6b5ce7', '#c9342b', '#0f766e'];
+
+export function SettingsView({
+  isBillingOnly = false,
+  onSwitchAccount,
+}: {
+  isBillingOnly?: boolean;
+  onSwitchAccount?: (member: TeamMember) => void;
+}) {
+  const {
+    state,
+    currentUser,
+    isBoss,
+    updateCompany,
+    resetDemoData,
+    addTeamMember,
+    updateTeamMember,
+    deleteTeamMember,
+    switchUser,
+  } = useDalicia();
   const [form, setForm] = useState(state.company);
+  const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
+  const [deleteMemberTarget, setDeleteMemberTarget] = useState<TeamMember | null>(null);
+
+  const [mName, setMName] = useState('');
+  const [mRole, setMRole] = useState('Ouvrier polyvalent');
+  const [mAccountRole, setMAccountRole] = useState<UserRole>('worker');
+  const [mEmail, setMEmail] = useState('');
+  const [mPhone, setMPhone] = useState('');
+  const [mPin, setMPin] = useState('0000');
+  const [mRate, setMRate] = useState('42');
+  const [mColor, setMColor] = useState(TEAM_COLORS[0]);
+
+  const openAddMember = () => {
+    setEditingMember(null);
+    setMName('');
+    setMRole('Ouvrier qualifié');
+    setMAccountRole('worker');
+    setMEmail('');
+    setMPhone('');
+    setMPin('5555');
+    setMRate('42');
+    setMColor(TEAM_COLORS[state.team.length % TEAM_COLORS.length]);
+    setMemberModalOpen(true);
+  };
+
+  const openEditMember = (m: TeamMember) => {
+    setEditingMember(m);
+    setMName(m.name);
+    setMRole(m.role);
+    setMAccountRole(m.accountRole);
+    setMEmail(m.email);
+    setMPhone(m.phone ?? '');
+    setMPin(m.pin ?? '');
+    setMRate(String(Math.round(m.hourlyRateCents / 100)));
+    setMColor(m.color);
+    setMemberModalOpen(true);
+  };
+
+  const handleSaveMember = () => {
+    if (!mName.trim()) return;
+    const payload = {
+      name: mName.trim(),
+      role: mRole.trim() || 'Ouvrier',
+      accountRole: mAccountRole,
+      email: mEmail.trim() || `${mName.trim().toLowerCase().replace(/\s+/g, '.')}@durand-renovation.fr`,
+      phone: mPhone.trim() || undefined,
+      pin: mPin.trim() || undefined,
+      hourlyRateCents: Math.round((Number(mRate) || 40) * 100),
+      color: mColor,
+      weeklyCapacityHours: 35,
+    };
+    if (editingMember) {
+      updateTeamMember(editingMember.id, payload);
+    } else {
+      addTeamMember(payload);
+    }
+    setMemberModalOpen(false);
+    setEditingMember(null);
+  };
 
   return (
-    <div className="space-y-5 max-w-2xl">
-      <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">
+    <div className="max-w-4xl space-y-6">
+      <h1 className="text-[28px] font-bold tracking-[-0.035em] text-ink sm:text-[30px]">
         {isBillingOnly ? 'Paramètres de facturation' : 'Paramètres'}
       </h1>
 
-      <section className="surface-card space-y-4 rounded-xl p-6">
+      <section className="surface-card space-y-4 rounded-2xl p-5 sm:p-6">
+        <h2 className="text-base font-bold tracking-[-0.015em] text-ink">Informations entreprise</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-xs font-semibold text-ink">Raison sociale</span>
@@ -552,35 +844,222 @@ export function SettingsView({ isBillingOnly = false }: { isBillingOnly?: boolea
             <input type="number" value={form.defaultVatRate} onChange={(e) => setForm({ ...form, defaultVatRate: Number(e.target.value) || 10 })} className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none" />
           </label>
         </div>
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => updateCompany(form)}
-            className="rounded-lg bg-sun px-5 py-2 text-sm font-bold text-ink hover:bg-sun-hover"
-          >
-            Enregistrer les paramètres
-          </button>
-        </div>
-      </section>
-
-      <section className="surface-card rounded-xl p-6">
-        <div className="flex items-start gap-3">
-          <Database className="mt-0.5 h-5 w-5 text-[#2779bd]" />
-          <div className="flex-1">
-            <h2 className="text-sm font-bold text-ink">Stockage & migration base de données</h2>
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-              Vos modifications sont actuellement sauvegardées localement dans le navigateur. La structure de données est déjà normalisée pour basculer vers Neon Postgres à l’étape suivante.
-            </p>
+        {isBoss && (
+          <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={resetDemoData}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-mist"
+              onClick={() => updateCompany(form)}
+              className="rounded-lg bg-sun px-5 py-2 text-sm font-bold text-ink hover:bg-sun-hover"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Réinitialiser les données de démo
+              Enregistrer les paramètres
             </button>
           </div>
-        </div>
+        )}
       </section>
+
+      {!isBillingOnly && (
+        <section className="surface-card space-y-4 rounded-xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UsersRound className="h-5 w-5 text-ink" />
+              <div>
+                <h2 className="text-base font-bold text-ink">Équipe & Comptes ouvriers</h2>
+                <p className="text-xs text-ink-muted">
+                  Créez un compte par ouvrier pour qu’il puisse pointer ses heures et suivre ses chantiers.
+                </p>
+              </div>
+            </div>
+            {isBoss && (
+              <button
+                type="button"
+                onClick={openAddMember}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sun px-3.5 text-xs font-bold text-ink hover:bg-sun-hover"
+              >
+                <Plus className="h-3.5 w-3.5" /> Créer un compte
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-line">
+            {state.team.map((member) => {
+              const active = member.id === currentUser.id;
+              return (
+                <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      style={{ backgroundColor: member.color }}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                    >
+                      {member.initials}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-ink">{member.name}</span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${
+                            member.accountRole === 'boss'
+                              ? 'bg-[#fef7d8] text-[#8a6500]'
+                              : 'bg-[#e6f3fc] text-[#1f629a]'
+                          }`}
+                        >
+                          {member.accountRole === 'boss' ? (
+                            <Briefcase className="h-3 w-3" />
+                          ) : (
+                            <HardHat className="h-3 w-3" />
+                          )}
+                          {member.accountRole === 'boss' ? 'Gérant' : 'Ouvrier'}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs text-ink-muted">
+                        {member.role} · {member.email}
+                        {member.pin ? ` · PIN ${member.pin}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {!active ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchUser(member.id);
+                          onSwitchAccount?.(member);
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-semibold text-ink hover:bg-mist"
+                      >
+                        <LogIn className="h-3.5 w-3.5" /> Tester ce compte
+                      </button>
+                    ) : (
+                      <span className="rounded-lg bg-ink px-2.5 py-1 text-[11px] font-bold text-[#f5c533]">
+                        Connecté
+                      </span>
+                    )}
+                    {isBoss && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditMember(member)}
+                          className="rounded-lg p-1.5 text-ink-muted hover:bg-mist hover:text-ink"
+                          aria-label="Modifier compte"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {!active && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteMemberTarget(member)}
+                            className="rounded-lg p-1.5 text-ink-muted hover:bg-[#fcebeb] hover:text-[#b43636]"
+                            aria-label="Supprimer compte"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {isBoss && (
+        <section className="surface-card rounded-xl p-6">
+          <div className="flex items-start gap-3">
+            <Database className="mt-0.5 h-5 w-5 text-[#2779bd]" />
+            <div className="flex-1">
+              <h2 className="text-sm font-bold text-ink">Stockage & migration base de données</h2>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                Vos modifications sont sauvegardées localement dans le navigateur. La structure de données est prête pour migrer vers Neon Postgres à l’étape suivante.
+              </p>
+              <button
+                type="button"
+                onClick={resetDemoData}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-mist"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Réinitialiser les données de démo
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {memberModalOpen && (
+        <ModalShell
+          title={editingMember ? 'Modifier le compte' : 'Nouveau compte collaborateur'}
+          onClose={() => setMemberModalOpen(false)}
+          maxWidth="max-w-md"
+        >
+          <div className="space-y-4">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-ink">Nom complet</span>
+              <input value={mName} onChange={(e) => setMName(e.target.value)} placeholder="Ex. Nicolas Fabre" className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Rôle d’accès</span>
+                <select value={mAccountRole} onChange={(e) => setMAccountRole(e.target.value as UserRole)} className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none">
+                  <option value="worker">Ouvrier (Pointage & Chantiers)</option>
+                  <option value="boss">Gérant (Accès complet)</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Métier / Poste</span>
+                <input value={mRole} onChange={(e) => setMRole(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">E-mail</span>
+                <input type="email" value={mEmail} onChange={(e) => setMEmail(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Téléphone</span>
+                <input type="tel" value={mPhone} onChange={(e) => setMPhone(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 text-sm outline-none" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Code PIN (optionnel)</span>
+                <input maxLength={6} value={mPin} onChange={(e) => setMPin(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-ink">Taux horaire (€ HT)</span>
+                <input type="number" value={mRate} onChange={(e) => setMRate(e.target.value)} className="h-10 w-full rounded-lg border border-line px-3 font-mono text-sm outline-none" />
+              </label>
+            </div>
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-ink">Couleur avatar</span>
+              <div className="flex gap-2">
+                {TEAM_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setMColor(c)}
+                    style={{ backgroundColor: c }}
+                    className={`h-7 w-7 rounded-full border-2 ${mColor === c ? 'border-ink scale-110' : 'border-transparent'}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setMemberModalOpen(false)} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-ink-muted">Annuler</button>
+              <button type="button" onClick={handleSaveMember} className="rounded-lg bg-sun px-4 py-2 text-xs font-bold text-ink hover:bg-sun-hover">Enregistrer</button>
+            </div>
+          </div>
+        </ModalShell>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteMemberTarget)}
+        title={`Supprimer le compte ${deleteMemberTarget?.name ?? ''} ?`}
+        description="Ce collaborateur ne pourra plus se connecter à l’espace équipe."
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (deleteMemberTarget) deleteTeamMember(deleteMemberTarget.id);
+        }}
+        onCancel={() => setDeleteMemberTarget(null)}
+      />
     </div>
   );
 }

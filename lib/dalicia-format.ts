@@ -96,3 +96,46 @@ export function downloadCsv(filename: string, headers: string[], rows: Array<Arr
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export async function fileToPersistentDataUrl(file: File, maxDimension = 1024): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossible de lire le fichier.'));
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+        resolve(result);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(result);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      };
+      img.onerror = () => resolve(result);
+      img.src = result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function buildExternalSignUrl(kind: 'quote' | 'invoice' | 'pv', id: string): string {
+  if (typeof window === 'undefined') return `?sign=${kind}:${id}`;
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('sign', `${kind}:${id}`);
+  return url.toString();
+}
+
